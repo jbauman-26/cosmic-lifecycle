@@ -150,6 +150,9 @@ export class CloudClient {
             throw new CliError(message || `Cosmic Cloud refused the request (${code}).`, res.status >= 500 ? 'Run this again in a moment.' : 'Fix the request, then run this again.', code);
         throw new CliError(`Cosmic Cloud answered with status ${res.status}.`, 'Run this again in a moment, then cosmic cloud status.', 'cloud_error');
     }
+    fivetran() {
+        return this.call({ method: 'GET', path: '/fivetran' });
+    }
     store() {
         return this.call({ method: 'GET', path: '/store' });
     }

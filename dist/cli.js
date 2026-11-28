@@ -196,6 +196,15 @@ program.command('logout').description('Forget the Cosmic Cloud token and address
     emit(format(), { loggedOut: !envStill, tokenRemoved: removed, urlRemoved, note }, () => [envStill ? 'The saved token and address were removed.' : 'Logged out of Cosmic Cloud.', note, 'To stop the token working everywhere, revoke it in Cosmic Cloud under Settings.'].filter(Boolean).join('\n'));
 }));
 const cloud = program.command('cloud').description('Cosmic Cloud: the hosted copy of this workspace');
+cloud.command('fivetran').description('Show Fivetran sync history and the setup page for this Cloud store').action(run(async () => {
+    const client = new CloudClient();
+    const result = await client.fivetran();
+    emit(format(), result, () => [
+        ...result.connections.map(c => clean(`${c.source} → ${c.schema} | setup ${c.setup}, sync ${c.sync}, paused ${c.paused ?? 'unknown'} | last success ${c.succeeded_at ?? 'unknown'}, last failure ${c.failed_at ?? 'unknown'} | ClickHouse: ${c.warehouse ? c.warehouse.tables + ' tables, ' + c.warehouse.nonempty_tables + ' known nonempty' : 'unverified'}`)),
+        ...(result.connections.length ? [] : ['No Fivetran sources are registered for this store.']),
+        'Manage connections: ' + client.url + clean(result.setup_path),
+    ].join('\n'));
+}));
 cloud.command('status').description('Whether this machine is logged in to Cosmic Cloud, which workspace, and what is connected there').action(run(async () => {
     const { url, source: urlSource } = cloudUrl();
     const tokenSource = cloudTokenSource();

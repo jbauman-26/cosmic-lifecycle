@@ -164,6 +164,9 @@ export class CloudClient {
     throw new CliError(`Cosmic Cloud answered with status ${res.status}.`, 'Run this again in a moment, then cosmic cloud status.', 'cloud_error')
   }
 
+  fivetran(): Promise<{ setup_path: string; connections: { warehouse: { tables: number; nonempty_tables: number } | null; source: string; schema: string; setup: string; sync: string; paused: boolean | null; succeeded_at: string | null; failed_at: string | null }[] }> {
+    return this.call({ method: 'GET', path: '/fivetran' })
+  }
   store(): Promise<CloudStoreReply> {
     return this.call({ method: 'GET', path: '/store' })
   }

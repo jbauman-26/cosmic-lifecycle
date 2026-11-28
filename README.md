@@ -392,3 +392,5 @@ Node 20 or newer. macOS keeps keys in the keychain. On other systems, set the `L
 Bugs and missing features: `cosmic feedback "what happened" --open`, or open an issue on this repo.
 
 MIT license.
+
+Use `cosmic cloud fivetran` to see the setup page, provider sync timestamps and ClickHouse table evidence for the store selected by your Cloud login. Use `--format json` for structured output.
