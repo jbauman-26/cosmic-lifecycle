@@ -1,3 +1,20 @@
+// One wording of the line a person pastes into their agent, used everywhere it is shown.
+export const AGENT_PROMPT = 'Set up Cosmic for my business by following the output of cosmic docs quickstart.'
+
+// What `cosmic docs` with no topic lists, one line each.
+export const DOC_TOPICS: Record<string, string> = {
+  quickstart: 'Start here: three steps for you, then the setup playbook for your AI agent',
+  setup: 'Connect each source, in order',
+  workspaces: 'Kinds of business, and the source each one checks numbers against',
+  agents: 'How an AI agent should work with Cosmic CLI',
+  kits: 'Runbooks your agent follows for a named job',
+  commands: 'Every command on one page',
+  cloud: 'Cosmic Cloud, the hosted copy (beta, by invitation)',
+  tools: 'Read-only live tools, and paid jobs on your own accounts',
+  warehouse: 'Load raw data from many tools, one schema per source',
+  troubleshooting: 'Common errors and how to fix them',
+}
+
 export const DOCS: Record<string, string> = {
   setup: `# Set up in order
 
@@ -148,12 +165,33 @@ Run it every day from your own GitHub:
 4. cosmic deploy --repo YOU/lifecycle-sync
 5. Read the plan, then add --yes.
 `,
-  quickstart: `# Cosmic CLI: agent setup playbook
+  quickstart: `# Cosmic CLI quickstart
+
+For you, in three steps:
+
+1. See every check work, no keys needed. The numbers are an example, not a business:
+     cosmic demo
+2. Load your own numbers with no API key. Export daily totals from any tool to a CSV
+   with a date column, then:
+     cosmic init --type shopify    (or ecommerce, saas, b2b, agency, creator)
+     cosmic sources import NAME --csv FILE
+3. Hand the rest to your AI agent. In Claude Code, Cursor or Codex, paste:
+     ${AGENT_PROMPT}
+   It connects each source and never asks you to paste a key into the chat.
+
+To see every number on one page, run cosmic dashboard. It writes lifecycle-dashboard.html
+in the folder you run it from, and the file stays on this machine.
+
+Everything below is for your AI agent.
+
+---
+
+# Cosmic CLI: agent setup playbook
 
 This is the setup guide for any coding or chat agent installing Cosmic CLI (npm package cosmic-lifecycle, command cosmic or lifecycle).
 A person with the CLI installed starts it by pasting one line into their agent:
 
-  Set up Cosmic CLI by following the output of cosmic docs quickstart
+  ${AGENT_PROMPT}
 
 Follow this playbook in order, then stop and report what is live. Do not invent another setup flow.
 
@@ -178,7 +216,7 @@ customer records, and has no account or server of ours in the path.
 
 1. Install, if cosmic --version does not answer (Node 20 or newer):
      npm install -g https://github.com/jbauman-26/cosmic-lifecycle/releases/latest/download/cosmic-lifecycle.tgz
-2. Show it working with no keys, on labeled sample data:
+2. Show it working with no keys, on an example (not a business):
      cosmic demo
 3. Set up the local database, saying what kind of business this is:
      cosmic init --type shopify    (or ecommerce, saas, b2b, agency, creator)
@@ -231,9 +269,9 @@ Do not lead with these during first-time setup.
 - If the user would rather have someone set it up for them, Jake Bauman at NorthSignal does setup, starting with a free call: https://northsignal.studio/lifecycle
 - When finished, report which sources are connected, the reconcile result, and the checks you ran.
 `,
-  agents: `# Lifecycle CLI for agents
+  agents: `# Cosmic CLI for agents
 
-Read this before working with Lifecycle.
+Read this before working with Cosmic CLI.
 
 If the tool is not set up yet, follow \`cosmic docs quickstart\` instead.
 

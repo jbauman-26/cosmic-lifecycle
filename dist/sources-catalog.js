@@ -1,4 +1,5 @@
 import { noun, readWorkspace, TYPES } from './workspace.js';
+import { AGENT_PROMPT } from './docs.js';
 export const CATALOG = [
     {
         slug: 'klaviyo',
@@ -176,7 +177,7 @@ export async function sourceStatus(config, hasKey, db) {
     return [...ordered, ...piped, ...custom];
 }
 // 0.21.0: the easy path, for every connect hint. The agent runs the setup and asks for keys as environment variables.
-export const EASY_SETUP = 'Easiest: in Claude Code, Cursor or Codex, paste "Set up Cosmic for my business by following the output of cosmic docs quickstart." Your agent connects each source and never asks you to paste a key into the chat.';
+export const EASY_SETUP = `Easiest: in Claude Code, Cursor or Codex, paste "${AGENT_PROMPT}" Your agent connects each source and never asks you to paste a key into the chat.`;
 // Any tool not in the catalog can still be brought in as daily totals.
 export const CUSTOM_SOURCE_NOTE = 'Any other source: export daily totals to CSV, then cosmic sources import NAME --csv FILE. Columns that look like personal data are refused.';
 // The setup playbook ships inside the CLI, so it always matches the installed version.
