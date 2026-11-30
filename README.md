@@ -4,7 +4,7 @@ Your marketing data, ready for your AI agent.
 
 Connect your marketing tools to Claude Code, Cursor or Codex. Cosmic CLI pulls your ads, analytics, payments, email and CRM data into a database you own (on your computer, or your own Postgres), checks the numbers against your source of truth, and puts a trust line on every answer. When two tools disagree, your agent hears it before you repeat the number to anyone.
 
-For anyone who markets something: founders and SaaS teams, marketers and freelancers, creators, agencies running many clients, and online stores. Free and MIT licensed, no account. The command is `cosmic`; `lifecycle` is the same command and keeps working. The npm package is `cosmic-lifecycle`.
+For anyone who markets something: founders and SaaS teams, marketers and freelancers, creators, agencies running many clients, and online stores. Free and MIT licensed, no account. The command is `cosmic`; `lifecycle` is the same command and keeps working. The package is `cosmic-lifecycle`. It installs from the GitHub release with the command below; it is not on the npm registry.
 
 ## What it connects
 
@@ -268,9 +268,9 @@ cosmic config set reconcile.tolerance.ga4_purchases 20
 cosmic config get query.row_cap
 ```
 
-With `--format json`, a failure carries a `code` the app and scripts can act on: `key_rejected` (the source refused the key), `rate_limited` (it asked to slow down), `scope_denied` (Shopify refused a field or scope), `not_connected`, `unknown_source`, `busy` (another command is writing to this store), `missing_uv` (warehouse sources have no uv to run on) and `reserved_name` (a saved number tried to take a built-in metric's name).
+With `--format json`, a failure carries a `code` the app and scripts can act on: `key_rejected` (the source refused the key), `rate_limited` (it asked to slow down), `scope_denied` (Shopify refused a field or scope), `not_connected`, `unknown_source`, `busy` (another command has this store open), `missing_uv` (warehouse sources have no uv to run on) and `reserved_name` (a saved number tried to take a built-in metric's name).
 
-Two commands never write one local database at once. `sync`, `connect`, `init`, `reconcile`, `disconnect` and `metrics save` take a lock file in the home folder. A second one waits 10 seconds, then fails with `busy`. Reads are not blocked, and a lock left by a crashed command is cleared on the next run.
+Two processes never have one local database open at once, reads included: that damages it. Every command that opens it takes a lock file in the home folder. A second one waits 10 seconds, then fails with `busy`. `cosmic mcp` and `cosmic serve` hold the store only while answering, and a lock left by a crashed command is cleared on the next run.
 
 Environment variables for an app or a server that runs the CLI:
 
@@ -351,7 +351,7 @@ Here is what has and has not been tested. Three sources have synced against real
 - Creating a win-back segment in a Klaviyo demo account.
 - Local and Postgres databases, the MCP server, and a clean install.
 - Stripe connect, sync, doctor and metrics on a Stripe test-mode account. Charges, failed payments, MRR and subscription starts all matched the Stripe API.
-- The write lock, with two real CLI processes on one Mac: the second fails with `busy` while a read still answers.
+- The store lock, with two real CLI processes on one Mac: the second fails with `busy`, reads included, because two processes with a local store open damage it. The MCP server and dashboard hold the store only while answering.
 - Saved numbers on a local database and on a local Postgres 16 server, through the CLI and the MCP `metric` tool.
 - `login`, `cloud status`, a `--cloud` query and `logout` on a Mac with the keychain, against a local stand-in for Cosmic Cloud: the token went into the keychain, was read back, and was gone after `logout`.
 - Since 0.13.1, every `--cloud` command, `login`, `cloud status`, `logout`, `skills push/status/sync/delete` and tool run records against the real Cosmic Cloud handlers and a local Postgres (the contract test in cosmic-cloud).

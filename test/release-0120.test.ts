@@ -153,7 +153,7 @@ describe('one writer per local store', () => {
     const err = await acquireWriteLock('sync', { waitMs: 250, pollMs: 25 }).catch((e) => e)
     expect(Date.now() - started).toBeGreaterThanOrEqual(240)
     expect(err).toMatchObject({ code: 'busy' })
-    expect(err.message).toMatch(/Another lifecycle command is writing to this store/)
+    expect(err.message).toMatch(/Another lifecycle command has this store open/)
     expect(err.next).toMatch(/Wait for it to finish/)
     expect(tryWriteLock('query log')).toBeNull()
     expect(readLock()?.pid).toBe(process.ppid) // the holder's lock is untouched
@@ -191,7 +191,7 @@ describe('one writer per local store', () => {
     release()
   })
 
-  it('stops a second CLI process with busy, while a read still answers', () => {
+  it('stops a second CLI process with busy, reads included, since two opens damage the store', () => {
     const cli = (args: string[], env: Record<string, string> = {}) =>
       spawnSync(process.execPath, [join('node_modules', 'tsx', 'dist', 'cli.mjs'), join('src', 'cli.ts'), '--format', 'json', ...args], {
         encoding: 'utf8',
@@ -206,8 +206,8 @@ describe('one writer per local store', () => {
       expect(JSON.parse(r.stderr.trim().split('\n').pop()!), args.join(' ')).toMatchObject({ code: 'busy' })
     }
     const read = cli(['metrics', 'run', 'shopify_orders'])
-    expect(read.status).toBe(0)
-    expect(JSON.parse(read.stdout)).toMatchObject({ metric: 'shopify_orders', status: 'no_data' })
+    expect(read.status).toBe(1)
+    expect(JSON.parse(read.stderr.trim().split('\n').pop()!)).toMatchObject({ code: 'busy' })
     expect(readLock()?.pid).toBe(process.pid)
     rmSync(lockPath())
     const saved = cli(['metrics', 'save', 'x_metric', '--sql', 'SELECT 41 + 1 AS value'])
