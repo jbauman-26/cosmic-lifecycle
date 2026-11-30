@@ -7,6 +7,7 @@ import { idleDb, openDb } from '../src/db.js'
 import { acquireWriteLock, lockPath, readLock } from '../src/lock.js'
 import { writeConfig } from '../src/config.js'
 import { localDbPath } from '../src/paths.js'
+import { prepareStore } from '../src/mcp.js'
 
 // The local store is a PGlite folder. Two processes with it open at once damage
 // it for good, so every open, not only every write, takes the one store lock.
@@ -108,6 +109,19 @@ await db.close()`,
     expect((await db.query('SELECT 1 AS n'))[0]).toMatchObject({ n: 1 })
     await db.close()
     expect(existsSync(lockPath())).toBe(false)
+  }, 60_000)
+
+  it('the MCP server still starts while another command holds the store, and leaves its lock alone', async () => {
+    expect(await prepareStore()).toBe(false) // nothing set up yet
+    expect(cli(['init', '--type', 'saas']).status).toBe(0)
+    expect(await prepareStore()).toBe(true)
+    expect(existsSync(lockPath())).toBe(false)
+    // This test's parent process plays a sync that is still running.
+    writeFileSync(lockPath(), JSON.stringify({ pid: process.ppid, command: 'sync', startedAt: new Date().toISOString() }))
+    process.env.LIFECYCLE_LOCK_WAIT_MS = '100'
+    expect(await prepareStore()).toBe(true)
+    expect(readLock()?.pid).toBe(process.ppid)
+    rmSync(lockPath())
   }, 60_000)
 
   it('names a damaged store, says how to recover, and frees the lock', async () => {

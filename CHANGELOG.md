@@ -8,6 +8,7 @@ Every release of Cosmic Lifecycle from 0.13.0 on. Earlier releases are described
 
 - Two processes with one local database open at once silently lost rows that had been committed, with no error. Examples: several AI agents each running `cosmic mcp`, or an agent reading while `cosmic sync` wrote. Every open of the local store now takes the store lock, not only writes. A second process waits up to 10 seconds (`LIFECYCLE_LOCK_WAIT_MS`) and then fails with `busy`, reads included.
 - `cosmic mcp` and `cosmic serve` hold the local store only while answering and let go after a short idle, so several agents' MCP servers, the dashboard and the CLI take turns on one store.
+- `cosmic mcp` still starts when another command holds the store at that moment. Its tool calls wait their turn.
 - A local store that will not open now fails with code `store_damaged` and says how to recover: move the `pgdata` folder aside, then `cosmic init` and `cosmic sync`. Nothing is deleted. `cosmic doctor` shows that step instead of `cosmic init` alone.
 - The README said the package was on npm. It installs from the GitHub release, and the README now says so.
 

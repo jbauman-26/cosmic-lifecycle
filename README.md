@@ -270,7 +270,7 @@ cosmic config get query.row_cap
 
 With `--format json`, a failure carries a `code` the app and scripts can act on: `key_rejected` (the source refused the key), `rate_limited` (it asked to slow down), `scope_denied` (Shopify refused a field or scope), `not_connected`, `unknown_source`, `busy` (another command has this store open), `missing_uv` (warehouse sources have no uv to run on) and `reserved_name` (a saved number tried to take a built-in metric's name).
 
-Two commands never write one local database at once. `sync`, `connect`, `init`, `reconcile`, `disconnect` and `metrics save` take a lock file in the home folder. A second one waits 10 seconds, then fails with `busy`. Reads are not blocked, and a lock left by a crashed command is cleared on the next run.
+Two processes never have one local database open at once, reads included: that damages it. Every command that opens it takes a lock file in the home folder. A second one waits 10 seconds, then fails with `busy`. `cosmic mcp` and `cosmic serve` hold the store only while answering, and a lock left by a crashed command is cleared on the next run.
 
 Environment variables for an app or a server that runs the CLI:
 

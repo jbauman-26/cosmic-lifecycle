@@ -44,30 +44,40 @@ export async function schemaInfo(db) {
 }
 // Read-only by construction: there is no sync, connect or segment tool here.
 export const NOT_SET_UP = 'This workspace is not set up yet, so there are no numbers. Tell the user to run cosmic init, or follow cosmic docs quickstart. Until then every tool that needs the workspace answers with "Not set up yet".';
-export async function startMcp() {
-    // 0.17.0: a fresh install starts the server too, so `claude mcp add` works before setup.
-    // It runs on an empty in-memory database and says plainly that nothing is set up.
+// Brings an older store up to date before the server starts, then lets go of it.
+// False when nothing is set up. A store another command holds is left alone: that
+// command has already brought it up to date, and each tool call waits its turn.
+export async function prepareStore() {
     let db;
     try {
         db = await openDb();
     }
     catch (e) {
-        if (!(e instanceof CliError) || e.code !== 'not_initialized')
-            throw e;
-        const { PGlite } = await import('@electric-sql/pglite');
-        db = wrapPglite(await PGlite.create());
-        await migrate(db);
-        await buildMcpServer(db, NOT_SET_UP).connect(new StdioServerTransport());
-        return;
+        if (e instanceof CliError && e.code === 'not_initialized')
+            return false;
+        if (e instanceof CliError && e.code === 'busy')
+            return true;
+        throw e;
     }
-    // Bring an older store up to date. Opening it already took the store lock.
     try {
         await migrate(db);
     }
     finally {
         await db.close();
     }
-    // Then hold the store only while answering, so several agents' servers and the
+    return true;
+}
+export async function startMcp() {
+    // 0.17.0: a fresh install starts the server too, so `claude mcp add` works before setup.
+    // It runs on an empty in-memory database and says plainly that nothing is set up.
+    if (!(await prepareStore())) {
+        const { PGlite } = await import('@electric-sql/pglite');
+        const db = wrapPglite(await PGlite.create());
+        await migrate(db);
+        await buildMcpServer(db, NOT_SET_UP).connect(new StdioServerTransport());
+        return;
+    }
+    // Hold the store only while answering, so several agents' servers and the
     // CLI can share one local store without two of them having it open at once.
     await buildMcpServer(idleDb()).connect(new StdioServerTransport());
 }

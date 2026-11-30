@@ -149,7 +149,8 @@ export function idleDb(idleMs = 300) {
     const shut = () => {
         const o = open;
         open = null;
-        closing = o ? o.then((d) => d.close(), () => { }) : closing;
+        // A close that fails must not block the next open or go unhandled.
+        closing = o ? o.then((d) => d.close()).catch(() => { }) : closing;
         return closing;
     };
     const use = async (fn) => {
