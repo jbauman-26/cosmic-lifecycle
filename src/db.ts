@@ -6,6 +6,7 @@ import { localDbPath } from './paths.js'
 import { readConfig } from './config.js'
 import { getSecret } from './secrets.js'
 import { CliError } from './errors.js'
+import { acquireWriteLock } from './lock.js'
 
 export type Row = Record<string, unknown>
 export type Tx = { query(sql: string, params?: unknown[]): Promise<Row[]> }
@@ -16,7 +17,7 @@ export interface Db extends Tx {
   close(): Promise<void>
 }
 
-export function wrapPglite(client: PGlite): Db {
+export function wrapPglite(client: PGlite, onClose?: () => void): Db {
   return {
     query: async (sql, params) => (await client.query<Row>(sql, params as never[])).rows,
     transaction: async (fn) => {
@@ -31,7 +32,13 @@ export function wrapPglite(client: PGlite): Db {
         await client.exec('ROLLBACK')
       }
     },
-    close: () => client.close(),
+    close: async () => {
+      try {
+        await client.close()
+      } finally {
+        onClose?.()
+      }
+    },
   }
 }
 
@@ -115,14 +122,74 @@ export async function migrate(db: Tx) {
 export async function openDb(): Promise<Db> {
   const config = readConfig()
   if (config.database.kind === 'local') {
-    mkdirSync(localDbPath(), { recursive: true, mode: 0o700 })
-    const client = new PGlite(localDbPath())
-    await client.waitReady
-    return wrapPglite(client)
+    // A PGlite folder opened by two processes at once is damaged for good, and a
+    // reader is no safer than a writer: each runs its own Postgres on the files.
+    // So every open takes the store lock, waiting a short while for the holder.
+    const release = await acquireWriteLock(`open: ${process.argv.slice(2, 4).join(' ') || 'cosmic'}`)
+    try {
+      mkdirSync(localDbPath(), { recursive: true, mode: 0o700 })
+      const client = new PGlite(localDbPath())
+      await client.waitReady
+      return wrapPglite(client, release)
+    } catch (e) {
+      release()
+      if (e instanceof CliError) throw e
+      throw new CliError(
+        `The local database will not open: ${e instanceof Error ? e.message : String(e)}`,
+        `It may have been damaged, for example by two programs opening it at once. Move ${localDbPath()} aside and keep it, then run cosmic init and cosmic sync to rebuild from your sources.`,
+        'store_damaged',
+      )
+    }
   }
   const url = getSecret('database-url')
   if (!url) throw new CliError('No database URL saved.', 'Set LIFECYCLE_DATABASE_URL, or run cosmic init for the local database.', 'no_database')
   const schema = dbSchema()
   // With LIFECYCLE_DB_SCHEMA set, reads and writes both land in that schema.
   return wrapPg(new pg.Pool({ connectionString: url, max: 2 }) as unknown as PgPool, schema)
+}
+
+// For long-running readers (the MCP server, the dashboard): opens the store for a
+// burst of calls and closes it after idleMs without one, so other processes, and
+// other agents' MCP servers, get their turn instead of finding it held for hours.
+export function idleDb(idleMs = 300): Db {
+  let open: Promise<Db> | null = null
+  let closing: Promise<void> = Promise.resolve()
+  let active = 0
+  let timer: NodeJS.Timeout | undefined
+  const shut = () => {
+    const o = open
+    open = null
+    closing = o ? o.then((d) => d.close(), () => {}) : closing
+    return closing
+  }
+  const use = async <T>(fn: (db: Db) => Promise<T>): Promise<T> => {
+    clearTimeout(timer)
+    active += 1
+    try {
+      // Never open while the last instance is still closing: that would be two at once.
+      if (!open) {
+        await closing
+        open ??= openDb().catch((e) => {
+          open = null
+          throw e
+        })
+      }
+      return await fn(await open)
+    } finally {
+      active -= 1
+      if (active === 0) {
+        timer = setTimeout(() => void shut(), idleMs)
+        timer.unref()
+      }
+    }
+  }
+  return {
+    query: (sql, params) => use((d) => d.query(sql, params)),
+    transaction: (fn) => use((d) => d.transaction(fn)),
+    readOnly: (sql, params) => use((d) => d.readOnly(sql, params)),
+    close: async () => {
+      clearTimeout(timer)
+      await shut()
+    },
+  }
 }

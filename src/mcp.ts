@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
-import { openDb, migrate, wrapPglite, type Db } from './db.js'
+import { idleDb, openDb, migrate, wrapPglite, type Db } from './db.js'
 import { CliError } from './errors.js'
 import { recordCustomQuery, rowCap, runQuery } from './query.js'
 import { pipelineListing, queryNamedPipeline } from './pipeline-tables.js'
@@ -62,16 +62,15 @@ export async function startMcp() {
     await buildMcpServer(db, NOT_SET_UP).connect(new StdioServerTransport())
     return
   }
-  // Bring an older store up to date, unless a sync is writing right now: then it is already current.
-  const startLock = tryWriteLock('mcp start')
-  if (startLock) {
-    try {
-      await migrate(db)
-    } finally {
-      startLock()
-    }
+  // Bring an older store up to date. Opening it already took the store lock.
+  try {
+    await migrate(db)
+  } finally {
+    await db.close()
   }
-  await buildMcpServer(db).connect(new StdioServerTransport())
+  // Then hold the store only while answering, so several agents' servers and the
+  // CLI can share one local store without two of them having it open at once.
+  await buildMcpServer(idleDb()).connect(new StdioServerTransport())
 }
 
 export function buildMcpServer(db: Db, notice?: string) {

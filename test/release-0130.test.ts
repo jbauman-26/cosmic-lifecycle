@@ -624,18 +624,18 @@ describe('loader_failed', () => {
 })
 
 describe('busy, reviewed', () => {
-  it('lets a read answer while a writer holds the store, without writing beside it', async () => {
+  // 0.22.2: reads used to answer here. Two processes with a local store open damage it, so reads wait and say busy too.
+  it('stops reads and writes alike while a writer holds the store, without touching its lock', async () => {
     expect((await cli(['init'])).status).toBe(0)
     // This test process plays a sync that is still running.
     writeFileSync(join(home, 'write.lock'), JSON.stringify({ pid: process.pid, command: 'sync', startedAt: new Date().toISOString() }))
     const env = { LIFECYCLE_LOCK_WAIT_MS: '200' }
     for (const args of [['logs'], ['metrics', 'candidates'], ['report', 'revenue-per-flow'], ['audit', 'flows']]) {
-      const r = await cli(args, env)
-      expect(r.status, `${args.join(' ')}: ${r.stderr}`).toBe(0)
+      expect((await cli(args, env)).error(), args.join(' ')).toMatchObject({ code: 'busy' })
     }
     expect((await cli(['reconcile'], env)).error()).toMatchObject({ code: 'busy' })
     expect((await cli(['sync'], env)).error()).toMatchObject({ code: 'busy' })
-    // The lock is still the writer's: no read took it over or removed it.
+    // The lock is still the writer's: nothing took it over or removed it.
     expect(JSON.parse(readFileSync(join(home, 'write.lock'), 'utf8')).pid).toBe(process.pid)
   }, 120_000)
 })

@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { appHome } from './paths.js';
 import { readRawConfig } from './config.js';
 import { CliError } from './errors.js';
-// One writer per home folder. The local database is a PGlite folder, and two
-// processes writing it at once corrupt each other: one dies with "File exists"
-// while the other carries on with a stale view. A write command takes this lock
-// first, waits a short while for the holder, then fails with code `busy`.
+// One process per home folder. The local database is a PGlite folder, and two
+// processes with it open at once corrupt each other, readers included: each runs
+// its own Postgres on the same files. Every open of the local store takes this
+// lock (see openDb), waits a short while for the holder, then fails with code `busy`.
 //
 // The lock is a file holding the holder's process id. A lock whose process is
 // gone is cleared, so a crash or Ctrl+C never blocks the next run.
@@ -28,9 +28,9 @@ export function lockNeeded() {
         return true;
     }
 }
-export function readLock() {
+export function readLock(path = lockPath()) {
     try {
-        const raw = JSON.parse(readFileSync(lockPath(), 'utf8'));
+        const raw = JSON.parse(readFileSync(path, 'utf8'));
         if (typeof raw?.pid !== 'number')
             return null;
         return { pid: raw.pid, command: String(raw.command ?? ''), startedAt: String(raw.startedAt ?? '') };
@@ -112,47 +112,58 @@ function tryCreate(command) {
     }
     return true;
 }
-let depth = 0;
+// Nesting is counted per store (lock file), so holding one store never lets this
+// process open another store, such as a rollup across workspaces, without its lock.
+const depths = new Map();
 let exitHook = false;
-function release() {
+function release(path) {
+    const depth = depths.get(path) ?? 0;
     if (depth === 0)
         return;
-    depth -= 1;
-    if (depth > 0)
-        return;
-    if (readLock()?.pid === process.pid)
-        rmSync(lockPath(), { force: true });
+    if (depth > 1)
+        return void depths.set(path, depth - 1);
+    depths.delete(path);
+    if (readLock(path)?.pid === process.pid)
+        rmSync(path, { force: true });
 }
-function held() {
-    depth += 1;
+function held(path) {
+    depths.set(path, (depths.get(path) ?? 0) + 1);
     if (!exitHook) {
         exitHook = true;
         // process.exit() inside a command skips finally blocks; this still frees the lock.
         process.on('exit', () => {
-            if (depth > 0 && readLock()?.pid === process.pid)
-                rmSync(lockPath(), { force: true });
+            for (const p of depths.keys())
+                if (readLock(p)?.pid === process.pid)
+                    rmSync(p, { force: true });
         });
     }
-    return release;
+    let done = false;
+    return () => {
+        if (done)
+            return;
+        done = true;
+        release(path);
+    };
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export function busyError(info) {
     const who = info ? ` (${info.command || 'a command'}, started ${info.startedAt.slice(11, 19)} UTC, process ${info.pid})` : '';
-    return new CliError(`Another lifecycle command is writing to this store${who}.`, 'Wait for it to finish, then run this again. Reading commands such as cosmic metrics run still work.', 'busy');
+    return new CliError(`Another lifecycle command has this store open${who}.`, 'Wait for it to finish, then run this again. An MCP server or dashboard lets go within a second of its last answer.', 'busy');
 }
 // Takes the lock without waiting. Returns the release function, or null when someone else holds it.
 export function tryWriteLock(command, opts = {}) {
     if (!opts.force && !lockNeeded())
         return () => { };
-    if (depth > 0)
-        return held();
+    const path = lockPath();
+    if ((depths.get(path) ?? 0) > 0)
+        return held(path);
     if (tryCreate(command))
-        return held();
+        return held(path);
     const info = readLock();
     if (isStale(info)) {
         clearStale(info);
         if (tryCreate(command))
-            return held();
+            return held(path);
     }
     return null;
 }
