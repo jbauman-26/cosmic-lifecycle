@@ -131,7 +131,9 @@ describe('the trust gate for each workspace type', () => {
     const db = await fresh()
     try {
       const r = await reconcile(db, tolerances(), ws('saas'))
-      expect(r.passed).toBe(true)
+      // Audit 2026-11-30 item 5: nothing checked is not a pass, and still not a failure.
+      expect(r).toMatchObject({ passed: false, checked: 0 })
+      expect(r.checks.some((c) => c.status === 'fail')).toBe(false)
       const t = await trustLine(db)
       expect(t.status).toBe('unreferenced')
       expect(t.line).toMatch(/^Not checked against a source of truth yet: Stripe is this workspace's reference/)
@@ -448,7 +450,7 @@ describe('a SaaS workspace end to end, with no Shopify', () => {
 
       // Before anything syncs, numbers say plainly they are unchecked.
       const early = await cli(['reconcile'], env)
-      expect(early.status).toBe(0)
+      expect(early.status).toBe(3) // audit 2026-11-30 item 5: nothing checked exits 3
       expect((await cli(['metrics', 'run', 'stripe_mrr'], env)).json().trust.status).toBe('unreferenced')
 
       const connect = await cli(['connect', 'stripe', '--key-env', 'STRIPE_READ_KEY'], env)

@@ -48,7 +48,7 @@ import { buildDashboard, dashboardHtml } from './dashboard.js'
 import { SECRET_FOR, checklistLines, loadChecklist } from './checklist.js'
 import { checkForUpdate, UPDATE_HINT } from './update.js'
 import { tryWriteLock, withWriteLock } from './lock.js'
-import { trustLine } from './reconcile.js'
+import { trustLine, reconcileExit } from './reconcile.js'
 import { defaultDays, metricCandidates } from './metrics.js'
 import { recordCustomQuery } from './query.js'
 import { basename, resolve } from 'node:path'
@@ -743,7 +743,7 @@ program.command('disconnect').argument('<source>', `${NATIVE.join(', ')}, a ware
 // is not connected (decided by reconcile from the connected list), which are counted on one line. The source of
 // truth line is never folded. --format json always lists every check.
 const NOT_CONNECTED = / is not connected\./
-function reconcileText(checks: { name: string; status: 'pass' | 'warn' | 'fail' | 'skipped'; detail: string }[], mark: Record<string, string>, anySynced: boolean) {
+function reconcileText(checks: { name: string; status: 'pass' | 'warn' | 'fail' | 'skipped'; detail: string }[], mark: Record<string, string>, anySynced: boolean, checked: number) {
   const ws = readWorkspace()
   if (!anySynced) {
     return [
@@ -760,18 +760,21 @@ function reconcileText(checks: { name: string; status: 'pass' | 'warn' | 'fail' 
   return [
     ...shown.map((c) => `${mark[c.status]} ${c.name}: ${c.detail}`),
     ...(n ? [`${n} more check${n === 1 ? ' runs once its source is' : 's run once their sources are'} connected and synced: ${waiting.map((c) => c.name).join(', ')}.`] : []),
+    ...(checked ? [] : ['Nothing was checked: every check was skipped. Treat these numbers as unchecked.']),
   ].join('\n')
 }
 
-program.command('reconcile').description('Prove the numbers agree across sources').action(write('reconcile', async () => {
+program.command('reconcile').description('Prove the numbers agree across sources')
+  .addHelpText('after', '\nExit codes: 0 the checks passed, 1 a check failed, 3 nothing was checked (every check was skipped).')
+  .action(write('reconcile', async () => {
   const db = await openDb()
   try {
     await migrate(db)
     const r = await reconcile(db)
     const mark = { pass: 'PASS', warn: 'WARN', fail: 'FAIL', skipped: 'SKIP' }
     const anySynced = (await db.query(`SELECT 1 FROM meta_sync_run WHERE status IN ('ok', 'warning') AND finished_at IS NOT NULL LIMIT 1`)).length > 0
-    emit(format(), r, () => reconcileText(r.checks, mark, anySynced))
-    if (!r.passed) process.exitCode = 1
+    emit(format(), r, () => reconcileText(r.checks, mark, anySynced, r.checked))
+    process.exitCode = reconcileExit(r)
   } finally {
     await db.close()
   }
