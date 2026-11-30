@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 import { z } from 'zod'
-import { appHome } from './paths.js'
+import { appHome, ensureHome } from './paths.js'
 import { CliError } from './errors.js'
 import { VERSION } from './version.js'
 
@@ -108,8 +108,8 @@ export function ensureRegistry(opts: { uri?: string; refresh?: boolean; now?: nu
   const now = opts.now ?? Date.now()
   if (!existsSync(join(dir, '.git'))) {
     rmSync(dir, { recursive: true, force: true })
-    mkdirSync(dirname(dir), { recursive: true })
-    const r = git(['clone', '--depth', '1', '--quiet', uri.replace(/^git\+/, ''), dir])
+    ensureHome()
+    const r = git(['clone', '--depth', '1', '--quiet', '--', uri.replace(/^git\+/, ''), dir])
     if (r.ok) {
       stamp(dir)
       return { dir, uri, source: 'cache' }
