@@ -222,7 +222,10 @@ export async function reconcile(db, t = tolerances(), ws = readWorkspace()) {
             await tx.query(`INSERT INTO meta_reconcile_result VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (check_name) DO UPDATE SET status = EXCLUDED.status, expected = EXCLUDED.expected, actual = EXCLUDED.actual, diff_pct = EXCLUDED.diff_pct, detail = EXCLUDED.detail, checked_at = EXCLUDED.checked_at`, [c.name, c.status, c.expected, c.actual, c.diffPct, c.detail, at]);
         }
     });
-    return { passed: !checks.some((c) => c.status === 'fail'), checks };
+    // 0.24.0: a check that never ran is not a pass. When every check was skipped, nothing was
+    // checked, so `passed` is false even though nothing failed. The trust line already says so.
+    const ran = checks.filter((c) => c.status === 'pass' || c.status === 'warn').length;
+    return { passed: ran > 0 && !checks.some((c) => c.status === 'fail'), checks };
 }
 // Every report calls this, so a number can never appear without its status.
 // A Shopify workspace never writes a `reference` row, so its line reads exactly as before 0.14.0.

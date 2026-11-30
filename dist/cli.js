@@ -716,7 +716,7 @@ program.command('sync').description('Pull fresh totals from connected sources, t
                 ...results.map((r) => `${r.source}: ${r.status}, ${r.rows} rows${r.detail ? `. ${r.detail}` : ''}${r.code ? ` (${r.code})` : ''}`),
                 ...pipeline.map((p) => `${p.schema} (pipeline tables): ${p.line}`),
                 // Pipeline tables read in place are never reconciled, so a sync of only those says nothing about reconcile.
-                ...(results.length ? [failed.length ? `Reconcile: ${failed.length} failed. Run cosmic reconcile for details.` : 'Reconcile: passed.'] : []),
+                ...(results.length ? [failed.length ? `Reconcile: ${failed.length} failed. Run cosmic reconcile for details.` : check.passed ? 'Reconcile: passed.' : 'Reconcile: nothing checked yet.'] : []),
             ].join('\n'));
             // A pipeline schema whose database could not be read fails the sync too, so a scheduled job sees it.
             if (results.some((r) => r.status === 'failed') || pipeline.some((p) => p.status === 'failed'))

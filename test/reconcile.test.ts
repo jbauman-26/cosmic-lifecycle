@@ -139,6 +139,23 @@ describe('reconcile', () => {
     expect(t.status).toBe('failed')
     expect(t.line).toContain('DO NOT TRUST')
   })
+
+  it('does not pass when no check ran, and passes once one did', async () => {
+    // A fresh store skips every check. Nothing was checked, so this is not a pass.
+    const empty = await reconcile(db, T(), ws)
+    expect(empty.checks.every((c) => c.status === 'skipped'), JSON.stringify(empty.checks)).toBe(true)
+    expect(empty.passed).toBe(false)
+    await syncShopify(db, async () => orders, async () => 3)
+    expect((await reconcile(db, T(), ws)).passed).toBe(true)
+  })
+
+  it('does not pass when a check failed, even though other checks passed', async () => {
+    await syncShopify(db, async () => orders, async () => 5)
+    const r = await reconcile(db, T(), ws)
+    expect(r.checks.some((c) => c.status === 'fail')).toBe(true)
+    expect(r.checks.some((c) => c.status === 'pass')).toBe(true)
+    expect(r.passed).toBe(false)
+  })
 })
 
 // The QA matrix for Jake's 2026-11-25 report: a GA4 check failed on a store with no GA4, because the

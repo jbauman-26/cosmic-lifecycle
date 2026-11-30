@@ -234,7 +234,10 @@ export async function reconcile(db: Db, t: Tolerances = tolerances(), ws: Worksp
       )
     }
   })
-  return { passed: !checks.some((c) => c.status === 'fail'), checks }
+  // 0.24.0: a check that never ran is not a pass. When every check was skipped, nothing was
+  // checked, so `passed` is false even though nothing failed. The trust line already says so.
+  const ran = checks.filter((c) => c.status === 'pass' || c.status === 'warn').length
+  return { passed: ran > 0 && !checks.some((c) => c.status === 'fail'), checks }
 }
 
 // Every report calls this, so a number can never appear without its status.
