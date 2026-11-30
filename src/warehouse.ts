@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, isAbsolute, join } from 'node:path'
 import { z } from 'zod'
 import { readConfig, writeConfig, type Config } from './config.js'
-import { appHome } from './paths.js'
+import { appHome, ensureHome } from './paths.js'
 import { getSecret, getSourceSecret, setSourceSecret, deleteSourceSecret, sourceSecretEnv } from './secrets.js'
 import { CliError } from './errors.js'
 import { WAREHOUSE_CATALOG } from './warehouse-catalog.js'
@@ -84,6 +84,7 @@ export function addCustomSource(slug: string, specPath: string) {
   if (!parsed.success) throw new CliError(`The spec is missing fields: ${parsed.error.issues.map((i) => i.path.join('.')).join(', ')}`, 'cosmic docs warehouse', 'bad_value')
   const resources = (parsed.data.config as { resources?: unknown[] }).resources
   if (!Array.isArray(resources) || !resources.length) throw new CliError('The spec config needs at least one resource.', 'cosmic docs warehouse', 'bad_value')
+  ensureHome()
   mkdirSync(customDir(), { recursive: true, mode: 0o700 })
   writeFileSync(join(customDir(), `${slug}.json`), JSON.stringify(parsed.data, null, 2) + '\n', { mode: 0o600 })
   return { added: slug, next: `cosmic warehouse connect ${slug}` }
@@ -161,7 +162,7 @@ function destination(config: Config): { dest: Destination; env: Record<string, s
     if (!url) throw new CliError('No database URL saved.', 'Set LIFECYCLE_DATABASE_URL, or run cosmic init for the local database.', 'no_database')
     return { dest: { kind: 'postgres', url_env: 'LIFECYCLE_WAREHOUSE_URL' }, env: { LIFECYCLE_WAREHOUSE_URL: url } }
   }
-  mkdirSync(appHome(), { recursive: true, mode: 0o700 })
+  ensureHome()
   return { dest: { kind: 'duckdb', path: warehouseDuckPath() }, env: {} }
 }
 
@@ -182,7 +183,8 @@ export function runRunner(job: Record<string, unknown>, env: Record<string, stri
   const args = ['run', '--quiet', '--no-project', '--python', PYTHON_VERSION, '--with', `dlt[postgres,duckdb]==${DLT_VERSION}`, 'python', runnerPath()]
   return new Promise((resolve, reject) => {
     // LOAD__DELETE_COMPLETED_JOBS: dlt otherwise keeps a copy of every loaded row in its working folder.
-    const child = spawn(uv, args, { env: { ...process.env, ...uvEnv(), ...env, RUNTIME__LOG_LEVEL: 'WARNING', LOAD__DELETE_COMPLETED_JOBS: 'true' }, stdio: ['pipe', 'pipe', opts.verbose ? 'inherit' : 'pipe'] })
+    // RUNTIME__DLTHUB_TELEMETRY: dlt sends anonymous usage events by default; Cosmic turns that off.
+    const child = spawn(uv, args, { env: { ...process.env, ...uvEnv(), ...env, RUNTIME__LOG_LEVEL: 'WARNING', LOAD__DELETE_COMPLETED_JOBS: 'true', RUNTIME__DLTHUB_TELEMETRY: 'false' }, stdio: ['pipe', 'pipe', opts.verbose ? 'inherit' : 'pipe'] })
     let out = ''
     let err = ''
     child.stdout?.on('data', (d) => (out += d))
@@ -193,7 +195,11 @@ export function runRunner(job: Record<string, unknown>, env: Record<string, stri
       try {
         resolve(JSON.parse(last) as RunnerResult)
       } catch {
-        reject(new CliError(`The connector runner stopped without a result. ${err.trim().split('\n').slice(-3).join(' ')}`.trim(), 'cosmic warehouse sync --verbose', 'runner_failed'))
+        // A crash before the runner's own scrub can print a key, so remove every value passed in.
+        let clean = err
+        for (const v of Object.values(env)) if (v.length >= 4) clean = clean.split(v).join('[removed]')
+        const tail = clean.trim().split('\n').slice(-3).join(' ')
+        reject(new CliError(`The connector runner stopped without a result. ${tail}`.trim(), 'cosmic warehouse sync --verbose', 'runner_failed'))
       }
     })
     // A loader that dies before it reads the job breaks the pipe. Without a listener that error
