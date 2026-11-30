@@ -2,7 +2,7 @@ import { CliError } from './errors.js'
 import { readRawConfig } from './config.js'
 import { getSecret } from './secrets.js'
 import { assertReadOnlySql } from './query.js'
-import { assertNoPersonalColumns, tokenize, type CatalogColumn } from './sql-guard.js'
+import { assertBalanced, assertNoPersonalColumns, tokenize, type CatalogColumn } from './sql-guard.js'
 import { scrubRows } from './personal.js'
 import { FRESHNESS_ONLY, freshnessTrust, markTable, type TableFreshness } from './pipeline-tables.js'
 
@@ -176,6 +176,12 @@ export async function clickhouseTables(s: ClickhouseSettings, run: Run, opts: { 
   }
 }
 
+/** Refuses a user the server would let write. readonly 1 or 2 means the server itself blocks writes. */
+export async function assertClickhouseReadOnly(run: Run) {
+  const r = Number((await run(`SELECT getSetting('readonly') AS r`))[0]?.r ?? 0)
+  if (!(r > 0)) throw new CliError('This ClickHouse user can change data. Cosmic connects only with a read-only user.', "Create a user with SELECT only and readonly = 1, for example: CREATE USER cosmic_reader IDENTIFIED BY '...' SETTINGS readonly = 1; GRANT SELECT ON yourdb.* TO cosmic_reader", 'not_read_only')
+}
+
 /** The columns of one table, with the ones the personal data rules mark left out, as cosmic schema does. */
 export async function clickhouseColumns(s: ClickhouseSettings, run: Run, name: string) {
   const [database, table, ...rest] = name.split('.')
@@ -237,6 +243,7 @@ export function assertClickhouseSelect(sql: string) {
 /** One read-only SELECT. The answer names its host and tables, and carries the freshness of each table it reads. */
 export async function clickhouseQuery(s: ClickhouseSettings, run: Run, sql: string, opts: { cap: number; maxDays: number; now?: number }) {
   const { body, tokens } = assertClickhouseSelect(sql)
+  assertBalanced(tokens)
   const now = opts.now ?? Date.now()
   // The server caps a result at 100,000 rows for this kind of user, and one extra row is read to detect a cut.
   const cap = Math.max(1, Math.min(opts.cap, 99_999))

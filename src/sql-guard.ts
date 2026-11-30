@@ -45,6 +45,17 @@ export function assertNoBlockedFunctions(sql: string) {
 
 type Token = { kind: 'ident' | 'string' | 'number' | 'param' | 'op'; value: string; quoted?: boolean }
 
+/** The query is wrapped as SELECT * FROM (query) LIMIT n, so a stray ) would close the wrapper and slip the row cap. */
+export function assertBalanced(tokens: Token[]) {
+  let depth = 0
+  for (const t of tokens) {
+    if (t.kind !== 'op') continue
+    if (t.value === '(') depth++
+    else if (t.value === ')' && --depth < 0) break
+  }
+  if (depth !== 0) throw new CliError('The parentheses in that query do not match.', 'Close every ( with a ) and try again.', 'bad_sql')
+}
+
 const refuse = (why: string): never => {
   throw new CliError(
     `That query was refused because it could return personal details. ${why}`,

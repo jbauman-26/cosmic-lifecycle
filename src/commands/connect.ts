@@ -1,7 +1,7 @@
 import { readConfig, writeConfig } from '../config.js'
 import { setSecret, getSecret, envName, keepRotated, useKeychain, type SecretName } from '../secrets.js'
 import { CliError } from '../errors.js'
-import { clickhouseRun, clickhouseTables, clickhouseUrl } from '../clickhouse.js'
+import { assertClickhouseReadOnly, clickhouseRun, clickhouseTables, clickhouseUrl } from '../clickhouse.js'
 import { settingValue } from '../config.js'
 import { Klaviyo } from '../sources/klaviyo.js'
 import { assertShopifyStore, shopifyToken } from '../sources/shopify.js'
@@ -298,7 +298,9 @@ export async function connectClickhouse(opts: { url?: string; user?: string; pas
   const password = opts.passwordEnv ? fromEnv(opts.passwordEnv) : getSecret('clickhouse-password')
   if (!password) throw new CliError('No ClickHouse password given.', next, 'missing_secret')
   const settings = { url: clickhouseUrl(opts.url), user: opts.user, password }
-  const r = await clickhouseTables(settings, clickhouseRun(settings), { maxDays: settingValue('reconcile.freshness_days') })
+  const run = clickhouseRun(settings)
+  const r = await clickhouseTables(settings, run, { maxDays: settingValue('reconcile.freshness_days') })
+  await assertClickhouseReadOnly(run)
   const kept = opts.passwordEnv ? keepKeys([['clickhouse-password', password]]) : NO_KEYS
   writeConfig({ ...readConfig(), clickhouse: { url: settings.url, user: settings.user, connectedAt: new Date().toISOString() } })
   return { connected: true, host: r.source.host, user: settings.user, databases: r.source.databases, tables: r.tables.length, trust: r.trust, ...kept }
