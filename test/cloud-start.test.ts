@@ -10,7 +10,7 @@ const connection: CloudConnection = {
 
 it('opens the tutorial for the selected store and offers an explicitly local sample for an empty workspace', () => {
   const text = cloudNextSteps(url, 'shop A&b', []).join('\n')
-  expect(text).toContain('local walkthrough with sample data')
+  expect(text).toContain('local walkthrough on an example')
   expect(text).toContain('https://example.com/cloud/tutorial?workspace=shop%20A%26b')
 })
 

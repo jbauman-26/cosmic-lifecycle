@@ -37,10 +37,10 @@ import { addKit, ensureRegistry, listKits, searchKits, showKit, validateRegistry
 import { accountSkillFiles, assertSlug, readSkillDir, skillsStatus, syncSkills, uninstallSkills, type Target } from './skills.js'
 import { feedbackUrl, openUrl } from './feedback.js'
 import { assertPack, deleteMetric, describeMetric, formatValue, listAllMetrics, runMetric, saveMetric, UNITS } from './metrics.js'
-import { ALL_NATIVE, CATALOG, CUSTOM_SOURCE_NOTE, EASY_SETUP, kitPrompt, sourceStatus } from './sources-catalog.js'
+import { ALL_NATIVE, CUSTOM_SOURCE_NOTE, EASY_SETUP, kitPrompt, sourceStatus } from './sources-catalog.js'
 import type { Config } from './config.js'
 import { startMcp } from './mcp.js'
-import { DEMO_TYPES, demoFor, runDemo, runTypeDemo, type DemoType } from './demo.js'
+import { DEMO_BANNER, DEMO_TYPES, demoFor, runDemo, runTypeDemo, type DemoType } from './demo.js'
 import { deploy, deployLogs, deployPlan, deployRun, deployRunById, deployStatus, followRun, warehouseSecrets, writeProject } from './deploy.js'
 import { defaultOf, getSetting, listSettings, setSetting, unsetSetting, type SettingKey } from './config.js'
 import { credentialsPath, deleteSecret, readJson, saveJson, secretStatus, setSecret, useKeychain, SECRET_NAMES, type SecretName } from './secrets.js'
@@ -206,7 +206,7 @@ program.command('login').description('(beta) Sign this machine in to Cosmic Clou
       saveJson(deviceFile(), 'interval', String(d.interval))
       saveJson(deviceFile(), 'expiresAt', String(expiresAt))
       const next = 'cosmic login --complete'
-      emit(format(), { loggedIn: false, waiting: true, verificationUri: d.verificationUri, verificationUriComplete: d.verificationUriComplete, userCode: d.userCode, expiresIn: d.expiresIn, next, nextStep: `Open ${d.verificationUri} in a browser, check the code ${d.userCode} matches, and allow it within ${minutes} minutes. Then run: ${next}` }, () => [`Open this address in a browser: ${d.verificationUri}`, `Check the code matches: ${d.userCode}`, `Allow it within ${minutes} minutes, then run: ${next}`].join('\n'))
+      emit(format(), { loggedIn: false, waiting: true, verificationUri: d.verificationUri, verificationUriComplete: d.verificationUriComplete, userCode: d.userCode, expiresIn: d.expiresIn, next, nextStep: `Open ${d.verificationUri} in a browser, check the code ${d.userCode} matches, and allow it within ${minutes} minutes. Then run: ${next}`, waitlist: WAITLIST_URL }, () => [`Open this address in a browser: ${d.verificationUri}`, `Check the code matches: ${d.userCode}`, `Allow it within ${minutes} minutes, then run: ${next}`, `No account yet? Cosmic Cloud is by invitation for now: ${WAITLIST_URL}`].join('\n'))
       return
     }
     const opened = opts.browser !== false && canOpenBrowser() && openUrl(d.verificationUriComplete)
@@ -1124,8 +1124,7 @@ sources
   .action(run(async (opts) => {
     const typeSources = opts.type ? TYPES[assertType(opts.type)].sources : null
     const warehouse = searchCatalog(opts).filter((s) => s.readiness !== 'native' && (!typeSources || typeSources.includes(s.slug)))
-    const nativeAll = readWorkspace().type === 'shopify' && !opts.type ? CATALOG : ALL_NATIVE
-    const native = opts.query || opts.category || (opts.readiness && opts.readiness !== 'native') ? [] : nativeAll.filter((s) => !typeSources || typeSources.includes(s.slug))
+    const native = opts.query || opts.category || (opts.readiness && opts.readiness !== 'native') ? [] : ALL_NATIVE.filter((s) => !typeSources || typeSources.includes(s.slug))
     const out = { native, warehouse: warehouse.map(({ config, ...s }) => ({ ...s, hasConnector: Boolean(config) })), legend: READINESS_LEGEND }
     emit(format(), out, () => {
       const nativeText = native.map((s) => [`${s.name} (${s.slug}), built in, about ${s.setupMinutes} minutes`, `  Syncs: ${s.syncs}`, `  Connect: ${s.connect}`, `  Tested: ${s.tested}`].join('\n'))
@@ -1824,7 +1823,7 @@ program.command('status').description('One-screen summary: setup, sources, trust
   }
 }))
 
-program.command('demo').description('See it work on invented sample data. No keys needed').option('--html <file>', 'also write the sample report (store demo only)').option('--type <type>', `which demo: ${DEMO_TYPES.join(', ')}. Default: the one for this workspace's type`).action(run(async (opts) => {
+program.command('demo').description('See what each check does, on an example. No keys needed').option('--html <file>', 'also write the example report (store demo only)').option('--type <type>', `which demo: ${DEMO_TYPES.join(', ')}. Default: the one for this workspace's type`).action(run(async (opts) => {
   const mark = { pass: 'PASS', warn: 'WARN', fail: 'FAIL', skipped: 'SKIP' }
   const kind: DemoType = opts.type ? (DEMO_TYPES as readonly string[]).includes(opts.type) ? opts.type : demoFor(assertType(opts.type)) : demoFor(readWorkspace().type)
   if (kind !== 'shopify') {
@@ -1832,7 +1831,7 @@ program.command('demo').description('See it work on invented sample data. No key
     emit(format(), d, () => {
       const first = d.broken.checks.find((c) => c.status === 'fail')
       return [
-        'SAMPLE DATA. Every number below is invented.', '',
+        DEMO_BANNER, '',
         kind === 'saas' ? '1. A Stripe sync loses 6 charges without any error. Reconcile catches it:' : '1. A HubSpot sync misses 12 deals without any error. Reconcile catches it:',
         `   ${first ? `${mark[first.status]} ${first.detail}` : 'No check failed.'}`, '',
         '2. After a clean sync, the checks run against the source of truth:',
@@ -1850,7 +1849,7 @@ program.command('demo').description('See it work on invented sample data. No key
   emit(format(), d, () => {
     const lost = d.broken.checks.find((c) => c.name === 'orders_complete')
     return [
-      'SAMPLE DATA. Every number below is invented.', '',
+      DEMO_BANNER, '',
       '1. A sync loses 14 orders without any error. Reconcile catches it:',
       `   ${mark[lost!.status]} ${lost!.detail}`, '',
       '2. After a clean sync, the checks pass:',

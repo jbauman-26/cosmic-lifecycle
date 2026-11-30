@@ -17,7 +17,7 @@ export const CATALOG = [
         credential: 'Custom app with read_orders and Level 1 protected customer data (Analytics only).',
         setupMinutes: 15,
         connect: 'cosmic connect shopify --store NAME.myshopify.com --client-id ID --secret-env SHOPIFY_SECRET',
-        tested: 'Tested on a dev store with 150 labeled sample orders. Not yet on a production store.',
+        tested: 'Connected on a real account: yes, a Shopify account with 150 known orders, and every check matched. Not yet run on a store taking real sales.',
     },
     {
         slug: 'ga4',
@@ -35,7 +35,7 @@ export const CATALOG = [
         credential: 'Restricted key with Read on Charges and Subscriptions. Nothing else.',
         setupMinutes: 3,
         connect: 'cosmic connect stripe --key-env STRIPE_READ_KEY',
-        tested: 'Run live on a Stripe test-mode account, and every total matched the Stripe API. Refunds and several currencies are unit tested only. Not yet run on a live account.',
+        tested: 'Connected on a real account: yes, and every total matched the Stripe API. Refunds and several currencies are unit tested only. Not yet run on an account taking real payments.',
     },
     {
         slug: 'meta',
@@ -44,7 +44,7 @@ export const CATALOG = [
         credential: 'System user access token with ads_read only, plus the ad account id.',
         setupMinutes: 10,
         connect: 'cosmic connect meta --account ID --token-env META_ADS_TOKEN',
-        tested: 'Written from the Ads Insights API docs (v27.0) and tested against recorded answers. Not yet run on a live ad account.',
+        tested: 'Written from the Ads Insights API docs (v27.0) and unit tested against the responses those docs describe. Not yet run on a live ad account.',
     },
     {
         slug: 'google-ads',
@@ -53,7 +53,7 @@ export const CATALOG = [
         credential: 'OAuth client id and secret, plus a refresh token from Google sign-in with the adwords scope. Only read calls are made.',
         setupMinutes: 10,
         connect: 'cosmic connect google-ads --customer 123-456-7890 --client-id ID --secret-env NAME --refresh-token-env NAME',
-        tested: 'Written from the Google Ads API docs (v26) and tested against recorded answers. Not yet run on a live or test account.',
+        tested: 'Written from the Google Ads API docs (v26) and unit tested against the responses those docs describe. Not yet run on a live or test account.',
     },
     {
         slug: 'google-merchant-center',
@@ -62,7 +62,7 @@ export const CATALOG = [
         credential: 'OAuth client id and secret, plus a refresh token from Google sign-in with the content scope. Google has no read-only Merchant scope; only read calls are made.',
         setupMinutes: 10,
         connect: 'cosmic connect google-merchant-center --account 123456789 --client-id ID --secret-env NAME --refresh-token-env NAME',
-        tested: 'Written from the Merchant API Reports v1 docs and tested against recorded answers. Not yet run on a live account.',
+        tested: 'Written from the Merchant API Reports v1 docs and unit tested against the responses those docs describe. Not yet run on a live account.',
     },
     {
         slug: 'microsoft-ads',
@@ -71,7 +71,7 @@ export const CATALOG = [
         credential: 'Microsoft Entra app client id and secret, a refresh token from Microsoft sign-in with msads.manage, and a Microsoft Advertising developer token. Only read calls are made.',
         setupMinutes: 15,
         connect: 'cosmic connect microsoft-ads --account ID --client-id ID --secret-env NAME --refresh-token-env NAME --developer-token-env NAME',
-        tested: 'Written from the Bing Ads API v13 REST docs and tested against recorded answers. Not yet run on a live account.',
+        tested: 'Written from the Bing Ads API v13 REST docs and unit tested against the responses those docs describe. Not yet run on a live account.',
     },
     {
         slug: 'linkedin-ads',
@@ -80,7 +80,7 @@ export const CATALOG = [
         credential: 'LinkedIn developer app client id and secret, plus a refresh token from LinkedIn sign-in with r_ads and r_ads_reporting. Only read calls are made.',
         setupMinutes: 10,
         connect: 'cosmic connect linkedin-ads --account ID --client-id ID --secret-env NAME --refresh-token-env NAME',
-        tested: 'Written from the LinkedIn Marketing API docs (version 202611) and tested against recorded answers. Not yet run on a live ad account.',
+        tested: 'Written from the LinkedIn Marketing API docs (version 202611) and unit tested against the responses those docs describe. Not yet run on a live ad account.',
     },
     {
         slug: 'reddit-ads',
@@ -89,7 +89,7 @@ export const CATALOG = [
         credential: 'Developer app id and secret, plus a refresh token from Reddit sign-in with the adsread scope. Only read calls are made.',
         setupMinutes: 10,
         connect: 'cosmic connect reddit-ads --account a2_abc123 --client-id ID --secret-env NAME --refresh-token-env NAME',
-        tested: 'Written from the Reddit Ads API docs (v3) and tested against recorded answers. Not yet run on a live ad account.',
+        tested: 'Written from the Reddit Ads API docs (v3) and unit tested against the responses those docs describe. Not yet run on a live ad account.',
     },
     {
         slug: 'snapchat-ads',
@@ -98,7 +98,7 @@ export const CATALOG = [
         credential: 'OAuth client id and secret, plus a refresh token from Snapchat sign-in with the snapchat-marketing-api scope. Only read calls are made.',
         setupMinutes: 10,
         connect: 'cosmic connect snapchat-ads --account AD_ACCOUNT_ID --client-id ID --secret-env NAME --refresh-token-env NAME',
-        tested: 'Written from the Snapchat Marketing API docs (v1) and tested against recorded answers. Not yet run on a live ad account.',
+        tested: 'Written from the Snapchat Marketing API docs (v1) and unit tested against the responses those docs describe. Not yet run on a live ad account.',
     },
     {
         slug: 'tiktok-ads',
@@ -107,7 +107,7 @@ export const CATALOG = [
         credential: 'Long-term advertiser access token from an app with the Reporting permission, plus the advertiser id and app id. Only read calls are made.',
         setupMinutes: 10,
         connect: 'cosmic connect tiktok-ads --account ADVERTISER_ID --app-id ID --token-env NAME',
-        tested: 'Written from the TikTok API for Business docs (v1.3) and tested against recorded answers. Not yet run on a live ad account.',
+        tested: 'Written from the TikTok API for Business docs (v1.3) and unit tested against the responses those docs describe. Not yet run on a live ad account.',
     },
     {
         slug: 'pinterest-ads',
@@ -116,11 +116,11 @@ export const CATALOG = [
         credential: 'Pinterest app id and secret, plus a refresh token from Pinterest sign-in with the ads:read scope. Only read calls are made.',
         setupMinutes: 10,
         connect: 'cosmic connect pinterest-ads --account AD_ACCOUNT_ID --client-id ID --secret-env NAME --refresh-token-env NAME',
-        tested: 'Written from the Pinterest API v5 docs (spec 5.32.0) and tested against recorded answers. Not yet run on a live ad account.',
+        tested: 'Written from the Pinterest API v5 docs (spec 5.32.0) and unit tested against the responses those docs describe. Not yet run on a live ad account.',
     },
 ];
-// Built in from 0.14.0. Kept out of CATALOG, the list Shopify stores have always seen first,
-// and shown after it everywhere: sources catalog, sources list, the MCP catalog.
+// Built in from 0.14.0. Kept out of CATALOG and shown after it everywhere: sources catalog,
+// sources list, the MCP catalog.
 export const HUBSPOT = {
     slug: 'hubspot',
     name: 'HubSpot',
@@ -128,7 +128,7 @@ export const HUBSPOT = {
     credential: 'Private app access token with crm.objects.deals.read and crm.objects.contacts.read. Nothing else.',
     setupMinutes: 5,
     connect: 'cosmic connect hubspot --token-env HUBSPOT_TOKEN',
-    tested: 'Written from the HubSpot CRM API v3 docs and tested against recorded answers. Not yet run on a real portal.',
+    tested: 'Written from the HubSpot CRM API v3 docs and unit tested against the responses those docs describe. Not yet run on a real portal.',
 };
 export const ALL_NATIVE = [...CATALOG, HUBSPOT];
 // Connected means configured with a key present. lastSync comes from the database when it is reachable.
@@ -144,9 +144,8 @@ export async function sourceStatus(config, hasKey, db) {
             // No sync table yet: nothing has synced.
         }
     }
-    // A store sees the 0.13 list until it connects HubSpot.
-    const list = readWorkspace().type === 'shopify' && !config?.hubspot ? CATALOG : ALL_NATIVE;
-    const native = list.map((s) => {
+    // 0.24.0: every workspace sees all built-in sources, so the count matches the docs.
+    const native = ALL_NATIVE.map((s) => {
         // 0.19.0: Stripe or Shopify read from the person's own Fivetran or Airbyte tables needs no key of ours.
         const piped = config?.pipeline?.sources?.[s.slug];
         const configured = Boolean(config?.[s.slug]) || Boolean(piped);

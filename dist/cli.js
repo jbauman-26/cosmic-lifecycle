@@ -37,12 +37,12 @@ import { addKit, ensureRegistry, listKits, searchKits, showKit, validateRegistry
 import { accountSkillFiles, assertSlug, readSkillDir, skillsStatus, syncSkills, uninstallSkills } from './skills.js';
 import { feedbackUrl, openUrl } from './feedback.js';
 import { assertPack, deleteMetric, describeMetric, formatValue, listAllMetrics, runMetric, saveMetric, UNITS } from './metrics.js';
-import { ALL_NATIVE, CATALOG, CUSTOM_SOURCE_NOTE, EASY_SETUP, kitPrompt, sourceStatus } from './sources-catalog.js';
+import { ALL_NATIVE, CUSTOM_SOURCE_NOTE, EASY_SETUP, kitPrompt, sourceStatus } from './sources-catalog.js';
 import { startMcp } from './mcp.js';
-import { DEMO_TYPES, demoFor, runDemo, runTypeDemo } from './demo.js';
+import { DEMO_BANNER, DEMO_TYPES, demoFor, runDemo, runTypeDemo } from './demo.js';
 import { deploy, deployLogs, deployPlan, deployRun, deployRunById, deployStatus, followRun, warehouseSecrets, writeProject } from './deploy.js';
 import { defaultOf, getSetting, listSettings, setSetting, unsetSetting } from './config.js';
-import { deleteSecret, secretStatus, setSecret, useKeychain, SECRET_NAMES } from './secrets.js';
+import { credentialsPath, deleteSecret, readJson, saveJson, secretStatus, setSecret, useKeychain, SECRET_NAMES } from './secrets.js';
 import { buildDashboard, dashboardHtml } from './dashboard.js';
 import { SECRET_FOR, checklistLines, loadChecklist } from './checklist.js';
 import { checkForUpdate, UPDATE_HINT } from './update.js';
@@ -50,7 +50,7 @@ import { tryWriteLock, withWriteLock } from './lock.js';
 import { trustLine, reconcileExit } from './reconcile.js';
 import { defaultDays, metricCandidates } from './metrics.js';
 import { recordCustomQuery } from './query.js';
-import { basename, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { addNote, notesFor, NOTES_RULE, readNotes, removeNote } from './notes.js';
 import { checkSettings, lastLoaded, loadCharges, loadOrders, pipelineQuery } from './pipeline.js';
 import { syncFromPipeline } from './pipeline-sync.js';
@@ -70,7 +70,7 @@ import { READINESS_LEGEND } from './warehouse-catalog.js';
 import { randomUUID } from 'node:crypto';
 import { NATIVE, chooseSources, disconnectNative, isNative, parseOnly } from './native.js';
 import { cloudNextSteps } from './cloud-start.js';
-import { CLOUD_TOKEN_ENV, CLOUD_URL_ENV, WAITLIST_URL, CloudClient, clean, cloudTokenSource, cloudUrl, isNotBuilt, loggedIn, verifiedCloudWorkspace } from './cloud.js';
+import { CLOUD_TOKEN_ENV, CLOUD_URL_ENV, WAITLIST_URL, CloudClient, clean, cloudTokenSource, cloudUrl, isNotBuilt, loggedIn, normalizeCloudUrl, startDeviceLogin, verifiedCloudWorkspace, waitForDeviceLogin } from './cloud.js';
 import { assertReadOnlySql } from './query.js';
 import { clickhouseColumns, clickhouseQuery, clickhouseRun, clickhouseTables, requireClickhouse } from './clickhouse.js';
 import { readCosts, setCost, setProductCosts, writeCosts, costsPath, COST_KEYS } from './costs.js';
@@ -79,8 +79,8 @@ import { fetchCostOrders } from './sources/shopify-costs.js';
 import { rollupMetric } from './rollup.js';
 import { assertReference, assertType, isWorkspaceType, readWorkspace, REFERENCE_NAME, TYPES, WORKSPACE_TYPES } from './workspace.js';
 import { pickType } from './commands/init.js';
-import { configPath, workspaceName, workspacesDir } from './paths.js';
-import { existsSync, readdirSync } from 'node:fs';
+import { configPath, ensureHome, workspaceName, workspacesDir } from './paths.js';
+import { existsSync, readdirSync, unlinkSync } from 'node:fs';
 // 0.18.0: `cosmic` is the short name; `lifecycle` and `cosmic-lifecycle` keep working. Help shows the name you typed.
 // 0.21.0: help says cosmic, unless the person typed lifecycle.
 const program = new Command(/(^|[\\/])lifecycle$/.test(process.argv[1] ?? '') ? 'lifecycle' : 'cosmic')
@@ -160,44 +160,97 @@ const migrateIfFree = async (db, name) => {
 };
 const CLOUD_FLAG = 'ask Cosmic Cloud instead of this machine. Needs cosmic login';
 const clock = (iso) => (iso ? iso.slice(0, 16).replace('T', ' ') : 'never');
-// Cosmic Cloud: sign in with a workspace token, then --cloud on a read command asks Cloud.
-program.command('login').description('(beta) Sign this machine in to Cosmic Cloud with a workspace token. Cloud accounts are by invitation for now. The token is read from an environment variable and is never printed')
-    .option('--url <cloud url>', `Cosmic Cloud address. Default: ${CLOUD_URL_ENV}, then the saved address, then the public one`)
-    .option('--token-env <VAR>', 'environment variable holding the token from Cosmic Cloud, Settings, Mac app access')
-    .action(run(async (opts) => {
-    if (!opts.tokenEnv)
-        throw new CliError(`Cosmic Cloud is in beta, and accounts are by invitation for now. Everything else in Cosmic CLI works without signing in.`, `Join the waitlist: ${WAITLIST_URL}. Already have a token? export COSMIC_CLOUD_TOKEN=..., then cosmic login --token-env COSMIC_CLOUD_TOKEN`, 'missing_secret');
-    const token = process.env[opts.tokenEnv];
-    if (!token)
-        throw new CliError(`${opts.tokenEnv} is empty.`, `export ${opts.tokenEnv}=..., then run cosmic login again. Never paste the token into a chat.`, 'missing_secret');
-    const v = await verifiedCloudWorkspace(opts.url ?? cloudUrl().url, token);
-    let tokenStorage = 'keychain';
-    try {
-        setSecret('cloud-token', token);
-    }
-    catch (e) {
-        if (!(e instanceof CliError && e.code === 'no_keychain'))
-            throw e;
-        tokenStorage = 'environment';
-    }
+// Cosmic Cloud: sign in in the browser (or with a token for CI), then --cloud on a read command asks Cloud.
+// Saves the token (keychain, or a 0600 file where there is none) and the address, after Cloud accepts it.
+async function finishLogin(url, token, who = null) {
+    const v = await verifiedCloudWorkspace(url, token);
+    setSecret('cloud-token', token);
     setSetting('cloud.url', v.url);
-    const note = tokenStorage === 'environment' ? `There is no keychain here, so the token was not saved: keep it in ${CLOUD_TOKEN_ENV}.` : null;
-    emit(format(), { loggedIn: true, url: v.url, store: v.store, connections: v.connections.length, tokenStorage, tokenEnv: tokenStorage === 'environment' ? CLOUD_TOKEN_ENV : null, note }, () => [`Logged in to Cosmic Cloud. Store: ${v.store.name}`, `Address: ${v.url}`, note ?? 'The token is in the keychain.', '', ...cloudNextSteps(v.url, v.store.id, v.connections)].join('\n'));
+    const tokenStorage = useKeychain() ? 'keychain' : 'file';
+    const note = tokenStorage === 'file' ? `There is no keychain here, so the token is saved in ${credentialsPath()}, readable only by you.` : 'The token is in the keychain.';
+    emit(format(), { loggedIn: true, url: v.url, store: v.store, email: who?.email ?? null, role: who?.role ?? null, connections: v.connections.length, tokenStorage, tokenFile: tokenStorage === 'file' ? credentialsPath() : null, note }, () => [`Logged in to Cosmic Cloud${who?.email ? ` as ${who.email}` : ''}. Store: ${v.store.name}`, `Address: ${v.url}`, note, '', ...cloudNextSteps(v.url, v.store.id, v.connections)].join('\n'));
+}
+// A browser can open here: a desktop session, not an SSH login.
+const canOpenBrowser = () => !process.env.SSH_CONNECTION && !process.env.SSH_TTY && (process.platform === 'darwin' || process.platform === 'win32' || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY));
+const deviceFile = () => join(ensureHome(), 'device-login.json');
+program.command('login').description('(beta) Sign this machine in to Cosmic Cloud in your browser. Cloud accounts are by invitation for now. The token is never printed')
+    .option('--url <cloud url>', `Cosmic Cloud address. Default: ${CLOUD_URL_ENV}, then the saved address, then the public one`)
+    .option('--token-env <VAR>', 'for CI and scripts: environment variable holding a token from Cosmic Cloud, Settings, Mac app access')
+    .option('--no-browser', 'show the address and code without opening a browser')
+    .option('--complete', 'finish a sign-in started with --format json or with no terminal')
+    .action(run(async (opts) => {
+    const url = opts.url ? normalizeCloudUrl(opts.url) : cloudUrl().url;
+    if (opts.tokenEnv) {
+        const token = process.env[opts.tokenEnv];
+        if (!token)
+            throw new CliError(`${opts.tokenEnv} is empty.`, `export ${opts.tokenEnv}=..., then run cosmic login again. Never paste the token into a chat.`, 'missing_secret');
+        return finishLogin(url, token);
+    }
+    if (opts.complete) {
+        const p = readJson(deviceFile());
+        if (!p.deviceCode || !p.url)
+            throw new CliError('No sign-in is waiting on this machine.', 'cosmic login', 'not_started');
+        let who;
+        try {
+            who = await waitForDeviceLogin(p.url, { deviceCode: p.deviceCode, interval: Number(p.interval) || 5, expiresAt: Number(p.expiresAt) || 0 });
+        }
+        catch (e) {
+            if (e instanceof CliError && (e.code === 'login_denied' || e.code === 'login_expired'))
+                unlinkSync(deviceFile());
+            throw e;
+        }
+        unlinkSync(deviceFile());
+        return finishLogin(p.url, who.token, who);
+    }
+    const d = await startDeviceLogin(url);
+    const expiresAt = Date.now() + d.expiresIn * 1000;
+    const minutes = Math.round(d.expiresIn / 60);
+    // No person at a terminal (an agent, a script): say where to approve and stop. --complete collects the token.
+    if (format() === 'json' || !process.stdin.isTTY) {
+        saveJson(deviceFile(), 'url', url);
+        saveJson(deviceFile(), 'deviceCode', d.deviceCode);
+        saveJson(deviceFile(), 'interval', String(d.interval));
+        saveJson(deviceFile(), 'expiresAt', String(expiresAt));
+        const next = 'cosmic login --complete';
+        emit(format(), { loggedIn: false, waiting: true, verificationUri: d.verificationUri, verificationUriComplete: d.verificationUriComplete, userCode: d.userCode, expiresIn: d.expiresIn, next, nextStep: `Open ${d.verificationUri} in a browser, check the code ${d.userCode} matches, and allow it within ${minutes} minutes. Then run: ${next}`, waitlist: WAITLIST_URL }, () => [`Open this address in a browser: ${d.verificationUri}`, `Check the code matches: ${d.userCode}`, `Allow it within ${minutes} minutes, then run: ${next}`, `No account yet? Cosmic Cloud is by invitation for now: ${WAITLIST_URL}`].join('\n'));
+        return;
+    }
+    const opened = opts.browser !== false && canOpenBrowser() && openUrl(d.verificationUriComplete);
+    console.log([`${opened ? 'Your browser should open. If it does not, open' : 'Open'} this address: ${d.verificationUri}`, `Check the code matches: ${d.userCode}`, 'Only allow it if you started this sign-in yourself.', `No account yet? Cosmic Cloud is by invitation for now: ${WAITLIST_URL}`, `Waiting for you to allow it (up to ${minutes} minutes)...`].join('\n'));
+    const who = await waitForDeviceLogin(url, { deviceCode: d.deviceCode, interval: d.interval, expiresAt });
+    await finishLogin(url, who.token, who);
 }));
 program.command('logout').description('(beta) Forget the Cosmic Cloud token and address on this machine').action(run(async () => {
+    // Removes the copy on this machine only. Revoking it on Cosmic Cloud needs a Cloud route that does not exist yet.
     const removed = deleteSecret('cloud-token').removed;
     let urlRemoved = false;
     if (getSetting('cloud.url') !== undefined) {
         unsetSetting('cloud.url');
         urlRemoved = true;
     }
-    // A token left in the environment only works with an address the owner set in the environment too.
-    const envStill = Boolean(process.env[CLOUD_TOKEN_ENV]) && Boolean(process.env[CLOUD_URL_ENV]);
-    const note = envStill ? `${CLOUD_TOKEN_ENV} and ${CLOUD_URL_ENV} are still set in this environment, so --cloud commands still work until you unset them.` : process.env[CLOUD_TOKEN_ENV] ? `${CLOUD_TOKEN_ENV} is still set. Without a saved address it is not sent anywhere, but unset it if you are done with it.` : null;
+    const envVar = process.env.COSMIC_CLOUD_TOKEN ? 'COSMIC_CLOUD_TOKEN' : process.env[CLOUD_TOKEN_ENV] ? CLOUD_TOKEN_ENV : null;
+    const note = envVar ? `${envVar} is still set in this environment, so --cloud commands still use it until you unset it.` : null;
     // FU-10: say so plainly when there was nothing to forget, instead of "Logged out".
     const wasLoggedIn = removed || urlRemoved;
-    const head = envStill ? 'The saved token and address were removed.' : wasLoggedIn ? 'Logged out of Cosmic Cloud.' : 'This machine was not logged in to Cosmic Cloud. Nothing to remove.';
-    emit(format(), { loggedOut: !envStill, wasLoggedIn, tokenRemoved: removed, urlRemoved, note }, () => [head, note, wasLoggedIn ? 'To stop the token working everywhere, revoke it in Cosmic Cloud under Settings.' : null].filter(Boolean).join('\n'));
+    const head = envVar ? 'The saved token and address were removed.' : wasLoggedIn ? 'Logged out of Cosmic Cloud.' : 'This machine was not logged in to Cosmic Cloud. Nothing to remove.';
+    emit(format(), { loggedOut: !envVar, wasLoggedIn, tokenRemoved: removed, urlRemoved, note }, () => [head, note, wasLoggedIn ? 'To stop the token working everywhere, revoke it in Cosmic Cloud under Settings.' : null].filter(Boolean).join('\n'));
+}));
+program.command('whoami').description('(beta) Who this machine is signed in to Cosmic Cloud as, and at which address. Never shows the token').action(run(async () => {
+    if (!loggedIn())
+        throw new CliError('Not signed in to Cosmic Cloud.', 'cosmic login', 'not_logged_in');
+    const client = new CloudClient();
+    let me;
+    try {
+        me = await client.me();
+    }
+    catch (e) {
+        if (!isNotBuilt(e))
+            throw e;
+        me = { store: (await client.store()).store };
+    }
+    const str = (x, max = 120) => (typeof x === 'string' && x ? clean(x, max) : null);
+    const r = { signedIn: true, url: client.url, tokenSource: cloudTokenSource(), email: str(me.person?.email, 200), name: str(me.person?.name), organization: str(me.organization?.name), store: me.store ? { id: str(me.store.id, 80), name: str(me.store.name) } : null, role: str(me.role_label ?? me.role, 40) };
+    emit(format(), r, () => [`Signed in to Cosmic Cloud${r.email ? ` as ${r.email}` : ''}${r.role ? ` (${r.role})` : ''}.`, r.store?.name ? `Store: ${r.store.name}${r.organization && r.organization !== r.store.name ? `, ${r.organization}` : ''}` : null, `Address: ${r.url}`].filter(Boolean).join('\n'));
 }));
 const cloud = program.command('cloud').description('(beta) Cosmic Cloud: the hosted copy of this workspace. By invitation for now');
 cloud.command('fivetran').description('Show Fivetran sync history and the setup page for this Cloud store').action(run(async () => {
@@ -213,9 +266,9 @@ cloud.command('status').description('Whether this machine is logged in to Cosmic
     const { url, source: urlSource } = cloudUrl();
     const tokenSource = cloudTokenSource();
     // A token with no address the owner chose is not logged in: it would not be sent anywhere.
-    if (tokenSource === 'missing' || urlSource === 'default') {
-        const note = tokenSource === 'missing' ? null : `A token is set, but no Cloud address is saved, so it is not used. Run cosmic login again, or set ${CLOUD_URL_ENV}.`;
-        emit(format(), { loggedIn: false, url, urlSource, tokenSource, note }, () => [`Not logged in to Cosmic Cloud.`, note, `Next: cosmic login --token-env YOUR_VAR`].filter(Boolean).join('\n'));
+    if (!loggedIn()) {
+        const note = tokenSource === 'missing' ? null : `A token is saved, but no Cloud address is saved, so it is not used. Run cosmic login again, or set ${CLOUD_URL_ENV}.`;
+        emit(format(), { loggedIn: false, url, urlSource, tokenSource, note }, () => [`Not logged in to Cosmic Cloud.`, note, `Next: cosmic login`].filter(Boolean).join('\n'));
         return;
     }
     try {
@@ -223,7 +276,7 @@ cloud.command('status').description('Whether this machine is logged in to Cosmic
         const connections = (r.connections ?? []).map((c) => ({ source: c.source_id, name: clean(String(c.source_name ?? c.source_id), 80), status: c.status ?? null, statusCode: c.status_code ?? null, lastSuccessAt: c.last_success_at ?? null, freshness: c.freshness ?? null, nextSyncAt: c.next_sync_at ?? null }));
         emit(format(), { loggedIn: true, reachable: true, url, urlSource, tokenSource, store: { id: r.store.id, name: clean(String(r.store.name), 120) }, contractVersion: r.contract_version ?? null, connections }, () => [
             `Logged in to Cosmic Cloud. Store: ${clean(String(r.store.name), 120)}`,
-            `Address: ${url} (${urlSource === 'env' ? CLOUD_URL_ENV : urlSource === 'config' ? 'saved by login' : 'the default'}). Token: from the ${tokenSource === 'env' ? 'environment' : 'keychain'}.`,
+            `Address: ${url} (${urlSource === 'env' ? CLOUD_URL_ENV : urlSource === 'config' ? 'saved by login' : 'the default'}). Token: from the ${tokenSource === 'env' ? 'environment' : tokenSource === 'file' ? 'credentials file' : 'keychain'}.`,
             ...connections.map((c) => `${String(c.status ?? 'unknown').padEnd(10)} ${c.name}, last good sync ${clock(c.lastSuccessAt)}${c.statusCode ? ` (${c.statusCode})` : ''}`),
             '', ...cloudNextSteps(url, r.store.id, r.connections ?? []),
         ].join('\n'));
@@ -1120,8 +1173,7 @@ sources
     .action(run(async (opts) => {
     const typeSources = opts.type ? TYPES[assertType(opts.type)].sources : null;
     const warehouse = searchCatalog(opts).filter((s) => s.readiness !== 'native' && (!typeSources || typeSources.includes(s.slug)));
-    const nativeAll = readWorkspace().type === 'shopify' && !opts.type ? CATALOG : ALL_NATIVE;
-    const native = opts.query || opts.category || (opts.readiness && opts.readiness !== 'native') ? [] : nativeAll.filter((s) => !typeSources || typeSources.includes(s.slug));
+    const native = opts.query || opts.category || (opts.readiness && opts.readiness !== 'native') ? [] : ALL_NATIVE.filter((s) => !typeSources || typeSources.includes(s.slug));
     const out = { native, warehouse: warehouse.map(({ config, ...s }) => ({ ...s, hasConnector: Boolean(config) })), legend: READINESS_LEGEND };
     emit(format(), out, () => {
         const nativeText = native.map((s) => [`${s.name} (${s.slug}), built in, about ${s.setupMinutes} minutes`, `  Syncs: ${s.syncs}`, `  Connect: ${s.connect}`, `  Tested: ${s.tested}`].join('\n'));
@@ -1858,7 +1910,7 @@ program.command('status').description('One-screen summary: setup, sources, trust
         await db?.close();
     }
 }));
-program.command('demo').description('See it work on invented sample data. No keys needed').option('--html <file>', 'also write the sample report (store demo only)').option('--type <type>', `which demo: ${DEMO_TYPES.join(', ')}. Default: the one for this workspace's type`).action(run(async (opts) => {
+program.command('demo').description('See what each check does, on an example. No keys needed').option('--html <file>', 'also write the example report (store demo only)').option('--type <type>', `which demo: ${DEMO_TYPES.join(', ')}. Default: the one for this workspace's type`).action(run(async (opts) => {
     const mark = { pass: 'PASS', warn: 'WARN', fail: 'FAIL', skipped: 'SKIP' };
     const kind = opts.type ? DEMO_TYPES.includes(opts.type) ? opts.type : demoFor(assertType(opts.type)) : demoFor(readWorkspace().type);
     if (kind !== 'shopify') {
@@ -1866,7 +1918,7 @@ program.command('demo').description('See it work on invented sample data. No key
         emit(format(), d, () => {
             const first = d.broken.checks.find((c) => c.status === 'fail');
             return [
-                'SAMPLE DATA. Every number below is invented.', '',
+                DEMO_BANNER, '',
                 kind === 'saas' ? '1. A Stripe sync loses 6 charges without any error. Reconcile catches it:' : '1. A HubSpot sync misses 12 deals without any error. Reconcile catches it:',
                 `   ${first ? `${mark[first.status]} ${first.detail}` : 'No check failed.'}`, '',
                 '2. After a clean sync, the checks run against the source of truth:',
@@ -1884,7 +1936,7 @@ program.command('demo').description('See it work on invented sample data. No key
     emit(format(), d, () => {
         const lost = d.broken.checks.find((c) => c.name === 'orders_complete');
         return [
-            'SAMPLE DATA. Every number below is invented.', '',
+            DEMO_BANNER, '',
             '1. A sync loses 14 orders without any error. Reconcile catches it:',
             `   ${mark[lost.status]} ${lost.detail}`, '',
             '2. After a clean sync, the checks pass:',

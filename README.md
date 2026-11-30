@@ -13,7 +13,7 @@ For anyone who markets something: founders and SaaS teams, marketers and freelan
 - **Your own pipeline:** reads any table Fivetran or Airbyte loads into your Postgres. Every table gets a freshness check. The count checks run only on the built-in sources, such as Shopify orders against Shopify's own count. See below.
 - **Anything else:** `cosmic sources import NAME --csv FILE` brings in daily totals from any tool.
 
-Only Shopify, Klaviyo and Stripe have synced against real accounts so far. Every other connector is tested against recorded answers. The full test record is under "Where this is today" below.
+Only Shopify, Klaviyo and Stripe have synced on real accounts so far. Every other connector is unit tested against the responses its API docs describe, and not yet run on a live account. The full test record is under "Where this is today" below.
 
 ## Start here: paste one message into Claude Code
 
@@ -37,7 +37,7 @@ npm install -g https://github.com/jbauman-26/cosmic-lifecycle/releases/latest/do
 
 ## See it in 60 seconds
 
-No keys and no accounts. This runs on invented sample data.
+No keys and no accounts. EXAMPLE. These numbers show what each check does. They are not from a business.
 
 ```sh
 cosmic demo
@@ -139,7 +139,7 @@ Each workspace has its own config, database, keys and notes. `--all-stores` adds
 cosmic init --type saas      # shopify, ecommerce, saas, b2b, agency or creator
 cosmic workspace show        # what your numbers are checked against
 cosmic metrics list          # the metrics for your type
-cosmic demo                  # the demo for your type, on invented data
+cosmic demo                  # the demo for your type, on an example
 ```
 
 | Type | Source of truth | First metrics |
@@ -359,15 +359,15 @@ More: `cosmic docs cloud`. Every change: [CHANGELOG.md](CHANGELOG.md).
 
 ## Where this is today
 
-Here is what has and has not been tested. Three sources have synced against real accounts (a Shopify development store, a Klaviyo test account, Stripe in test mode). Every other connector is covered by unit tests against recorded answers only, and is listed below as untested.
+Here is what has and has not been tested. Three sources have synced on real accounts: Shopify, Klaviyo and Stripe. None of the three has run yet on an account taking real sales or payments. Every other connector is covered by unit tests against the responses its API docs describe, and is listed below as not yet run on a live account.
 
 **Tested**
-- Sync, reconcile, reports and read-only SQL on a Shopify dev store with 150 labeled sample orders.
-- The Klaviyo flow report on one real flow send to our own test address.
-- Klaviyo order counts against Shopify over 90 days: 36 against 36. The Klaviyo side was sample events we sent, because Klaviyo's Shopify app could not be installed on the dev store.
-- Creating a win-back segment in a Klaviyo demo account.
+- Sync, reconcile, reports and read-only SQL on a real Shopify account with 150 known orders.
+- The Klaviyo flow report on one real flow send to our own address.
+- Klaviyo order counts against Shopify over 90 days: 36 against 36. The Klaviyo side was events we sent ourselves, because Klaviyo's Shopify app could not be installed on that Shopify account.
+- Creating a win-back segment in a Klaviyo account.
 - Local and Postgres databases, the MCP server, and a clean install.
-- Stripe connect, sync, doctor and metrics on a Stripe test-mode account. Charges, failed payments, MRR and subscription starts all matched the Stripe API.
+- Stripe connect, sync, doctor and metrics on a real Stripe account, not yet one taking real payments. Charges, failed payments, MRR and subscription starts all matched the Stripe API.
 - The store lock, with two real CLI processes on one Mac: the second fails with `busy`, reads included, because two processes with a local store open damage it. The MCP server and dashboard hold the store only while answering.
 - Saved numbers on a local database and on a local Postgres 16 server, through the CLI and the MCP `metric` tool.
 - `login`, `cloud status`, a `--cloud` query and `logout` on a Mac with the keychain, against a local stand-in for Cosmic Cloud: the token went into the keychain, was read back, and was gone after `logout`.
@@ -379,24 +379,24 @@ Here is what has and has not been tested. Three sources have synced against real
 - A real brand's flow revenue, because our test send had no conversions.
 - The `flow_totals` check, because Klaviyo has returned no totals for our test flow yet.
 - GA4 with live data.
-- Meta Ads on any real ad account. The connector was written from the Ads Insights API docs and is covered by unit tests against recorded answers only.
+- Meta Ads on any real ad account. The connector was written from the Ads Insights API docs and is covered by unit tests against the responses those docs describe only.
 - Stripe on a live account. Refunds, several currencies and tiered prices are covered by unit tests only.
 - `deploy` running for days on end.
 - The personal data rules on a real account. They were written from the vendors' API docs and are tested against made-up rows in each vendor's documented shape (`docs/PERSONAL-DATA.md`).
-- Any of the 50 warehouse connectors on a real account. All were written from the vendors' API docs and are covered by tests against recorded answers only. The 20 added in 0.22.0 are listed in CHANGELOG.md. The five added in 0.12.0 (Brevo, Privy, Okendo, Loox, Fairing) load in dlt and strip personal data from recorded responses, and that is all. Okendo's paging was run against a local stand-in, never Okendo.
+- Any of the 50 warehouse connectors on a real account. All were written from the vendors' API docs and are covered by tests against the responses those docs describe only. The 20 added in 0.22.0 are listed in CHANGELOG.md. The five added in 0.12.0 (Brevo, Privy, Okendo, Loox, Fairing) load in dlt and strip personal data from recorded responses, and that is all. Okendo's paging was run against a local stand-in, never Okendo.
 - `LIFECYCLE_DB_SCHEMA` on Cosmic Cloud's hosted database, or behind a connection pooler.
 - A bundled uv set with `LIFECYCLE_UV_PATH` inside the packaged Mac app. Here it was run with a stand-in binary and with Homebrew's uv.
-- `connect --key-env` without a keychain against a live account. It was tested against recorded answers.
-- Google Ads on any account, live or test. The connector was written from the Google Ads API docs (v26) and is covered by unit tests against recorded answers only. Getting a refresh token needs Google sign-in with a passkey, done by the account owner.
-- Google Merchant Center on any account. The connector was written from the Merchant API Reports v1 docs and is covered by unit tests against recorded answers only. The exact JSON shape of a report date was not shown in Google's examples; the code reads both a { year, month, day } object and a YYYY-MM-DD string. Getting a refresh token and registering the Cloud project with the account are done by the account owner.
-- Microsoft Advertising on any account. The connector was written from the Bing Ads API v13 REST docs and is covered by unit tests against recorded answers only. Microsoft's REST reference shows request and response templates but no sample error body, so error mapping reads the documented fault shapes (AdApiFaultDetail, ApiFaultDetail). Getting a refresh token and a developer token is done by the app owner and the account owner.
-- LinkedIn Ads on any ad account. The connector was written from the LinkedIn Marketing API docs (version 202611) and is covered by unit tests against recorded answers only. It needs a LinkedIn app approved for the Advertising API with programmatic refresh tokens.
-- Reddit Ads and Snapchat Ads on any account. Both connectors were written from the platforms' API docs (Reddit Ads API v3, Snapchat Marketing API v1) and are covered by unit tests against recorded answers only. Getting a refresh token needs the account owner to sign in with Reddit or Snapchat.
-- TikTok Ads on any account. The connector was written from the TikTok API for Business docs (v1.3) and is covered by unit tests against recorded answers only. Getting the access token needs an approved TikTok developer app and the advertiser's authorization.
-- Pinterest Ads on any account. The connector was written from the Pinterest API v5 docs (spec 5.32.0) and is covered by unit tests against recorded answers only. Pinterest gives a new refresh token on every refresh; whether the old one keeps working until it runs out is not documented, so the CLI keeps the newest in the keychain when it can, and without one hands it back through `LIFECYCLE_ROTATED_FILE`.
+- `connect --key-env` without a keychain against a live account. It was unit tested against the responses the API docs describe.
+- Google Ads on any account, live or test. The connector was written from the Google Ads API docs (v26) and is covered by unit tests against the responses those docs describe only. Getting a refresh token needs Google sign-in with a passkey, done by the account owner.
+- Google Merchant Center on any account. The connector was written from the Merchant API Reports v1 docs and is covered by unit tests against the responses those docs describe only. The exact JSON shape of a report date was not shown in Google's examples; the code reads both a { year, month, day } object and a YYYY-MM-DD string. Getting a refresh token and registering the Cloud project with the account are done by the account owner.
+- Microsoft Advertising on any account. The connector was written from the Bing Ads API v13 REST docs and is covered by unit tests against the responses those docs describe only. Microsoft's REST reference shows request and response templates but no sample error body, so error mapping reads the documented fault shapes (AdApiFaultDetail, ApiFaultDetail). Getting a refresh token and a developer token is done by the app owner and the account owner.
+- LinkedIn Ads on any ad account. The connector was written from the LinkedIn Marketing API docs (version 202611) and is covered by unit tests against the responses those docs describe only. It needs a LinkedIn app approved for the Advertising API with programmatic refresh tokens.
+- Reddit Ads and Snapchat Ads on any account. Both connectors were written from the platforms' API docs (Reddit Ads API v3, Snapchat Marketing API v1) and are covered by unit tests against the responses those docs describe only. Getting a refresh token needs the account owner to sign in with Reddit or Snapchat.
+- TikTok Ads on any account. The connector was written from the TikTok API for Business docs (v1.3) and is covered by unit tests against the responses those docs describe only. Getting the access token needs an approved TikTok developer app and the advertiser's authorization.
+- Pinterest Ads on any account. The connector was written from the Pinterest API v5 docs (spec 5.32.0) and is covered by unit tests against the responses those docs describe only. Pinterest gives a new refresh token on every refresh; whether the old one keeps working until it runs out is not documented, so the CLI keeps the newest in the keychain when it can, and without one hands it back through `LIFECYCLE_ROTATED_FILE`.
 - Google Search Console. It is a catalog entry only, waiting on Google sign-in. There is no connector code.
 - Anything against the real Cosmic Cloud. `login`, `cloud status`, every `--cloud` command, `skills push` and `delete`, and the tool run records were run against a local stand-in for the Cloud API only. Cloud does not have `/schema`, `/query`, `GET /metrics`, `/runs`, `/skills` or `/tools/runs` yet, so the shapes come from the plan, not from a live answer.
-- `tools abort` on a real Apify or fal job. It was written from their API docs and tested against recorded answers.
+- `tools abort` on a real Apify or fal job. It was written from their API docs and unit tested against the responses those docs describe.
 
 If something breaks, `cosmic doctor` says what is wrong and what to run next. To report a bug, run `cosmic feedback "what happened" --open`.
 

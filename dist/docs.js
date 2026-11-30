@@ -494,8 +494,9 @@ cosmic kits validate [DIR] [--write-index]
 cosmic skills sync|status|uninstall [--target claude|cursor|all]
 cosmic skills push DIRECTORY [--slug NAME]
 cosmic skills delete SLUG
-cosmic login [--url URL] --token-env VAR
+cosmic login [--url URL] [--no-browser] [--complete] [--token-env VAR]
 cosmic logout
+cosmic whoami
 cosmic cloud status
 cosmic feedback MESSAGE [--open]
 cosmic deploy [--repo OWNER/NAME] [--yes] [--write DIR]
@@ -524,25 +525,31 @@ its schedules. This machine keeps working without it. Logging in adds one thing:
 --cloud on a read command asks Cloud instead of the database on this machine.
 
 Log in:
-  The store owner creates a token in Cosmic Cloud under Settings, Mac app access.
-  It is shown once. Put it in an environment variable, never in a chat:
-    export COSMIC_CLOUD_TOKEN=...
-    cosmic login --token-env COSMIC_CLOUD_TOKEN
-  login checks the token with Cloud (GET /api/v1/store), prints the store's name,
-  then saves the address in config.json (cloud.url) and the token in the keychain.
-  The token is never printed, logged or written to a file.
-  cosmic cloud status shows the store, the address, where the token comes
-  from, and each connection on Cloud. cosmic logout forgets the token and
-  the address on this machine. To stop a token working everywhere, revoke it in Cloud.
-  A token alone is not a login: with no saved address and no LIFECYCLE_CLOUD_URL,
-  --cloud stops with not_logged_in and sends nothing, even if LIFECYCLE_CLOUD_TOKEN
-  is still set.
+    cosmic login
+  It shows an address and a code (XXXX-XXXX), and opens your browser when there
+  is one (--no-browser to skip). Sign in to Cosmic Cloud there, check the code
+  matches, and allow it. Only allow a sign-in you started yourself. login then
+  checks the token with Cloud (GET /api/v1/store), saves the address in
+  config.json (cloud.url) and the token in the keychain. The token is never printed.
+  With no terminal, or with --format json (an agent), login prints the address,
+  code and next step as JSON and stops. Run cosmic login --complete after the
+  sign-in is allowed. The code runs out after 10 minutes.
+  cosmic whoami shows who is signed in and to which address, and exits 1 when
+  signed out. cosmic cloud status shows the store, where the token comes from,
+  and each connection on Cloud. cosmic logout forgets the token and the address
+  on this machine. To stop a token working everywhere, revoke it in Cloud.
 
-Without a keychain, such as on Linux or in CI:
+For CI and scripts:
+    COSMIC_CLOUD_TOKEN      the workspace token, from Cosmic Cloud, Settings, Mac
+                            app access. It wins over a saved token. Alone, it goes
+                            to the public address. LIFECYCLE_CLOUD_TOKEN also works.
     LIFECYCLE_CLOUD_URL     the Cloud address. It wins over the saved one.
-    LIFECYCLE_CLOUD_TOKEN   the workspace token. It wins over the keychain.
-  login still checks the token and saves the address, then says to keep the
-  token in LIFECYCLE_CLOUD_TOKEN.
+    cosmic login --token-env COSMIC_CLOUD_TOKEN   checks and saves a token.
+  A saved token with no saved address and no LIFECYCLE_CLOUD_URL is not sent
+  anywhere: --cloud stops with not_logged_in.
+
+Without a keychain, such as on Linux or Windows, login saves the token in
+credentials.json in the Cosmic folder, readable only by you, and says where.
   The token is only ever sent over https, or to this machine for tests.
 
 Ask Cloud instead of this machine:
@@ -893,7 +900,7 @@ Error codes (the "code" field with --format json, and in cosmic logs):
   reserved_name    metrics save or delete named a built-in metric. Pick another name.
   bad_metric       A saved metric must be one SELECT that returns one row with one number.
   bad_schema       LIFECYCLE_DB_SCHEMA is not a plain schema name.
-  not_logged_in    A Cosmic Cloud command ran with no workspace token, or with no saved address. cosmic login --token-env VAR.
+  not_logged_in    A Cosmic Cloud command ran with no workspace token, or a saved token with no saved address. cosmic login.
   unauthorized     Cosmic Cloud refused the workspace token. Create a new one in Cloud, then log in again.
   not_built        Cosmic Cloud does not have that route yet, or a source has no connector yet. Run it without --cloud.
   cloud_unreachable  Cosmic Cloud did not answer. Check the network and cosmic cloud status.

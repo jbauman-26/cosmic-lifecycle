@@ -17,7 +17,7 @@ Line numbers below refer to `origin/main` at 0.13.2 (commit 4e0fd07) unless mark
 | `src/metrics.ts:17` | `Source` has no CRM | must change | adds `hubspot` |
 | `src/metrics.ts:65-88` | 22 metrics, most on `fact_orders_daily` | should become optional | kept as the Shopify pack; packs per type |
 | `src/dashboard.ts:12` | dashboard metrics are Shopify and Klaviyo | must change | first eight of the type's pack |
-| `src/demo.ts:39-55` | demo data is a store | must change | SaaS and B2B demos as well |
+| `src/demo.ts:39-55` | the demo is a store | must change | SaaS and B2B demos as well |
 | `src/checklist.ts:20` | "Connect Shopify and Klaviyo" | must change | "Connect REFERENCE, this workspace's source of truth" |
 | `src/commands/init.ts` | no notion of a business type | must change | `--type`, `--reference`, a picker in a terminal |
 | `src/native.ts:9` | five built-in sources, no CRM | must change | adds `hubspot` |
@@ -83,14 +83,14 @@ Trust line statuses: `passed`, `failed`, `unchecked`, and new in 0.14.0 `unrefer
 | Customer.io | warehouse (campaigns, newsletters) | built | teammate names removed; no people loaded |
 | Stripe subscriptions | already native | native | unchanged |
 | Salesforce | catalog | planned: needs an OAuth connected app | |
-| Google Ads | built in (`connect google-ads`), read only | built: from the Google Ads API docs (v26), tested against recorded answers; not run on a live or test account | daily cost and results by campaign and ad group; no audiences, keywords, people or creative |
-| Google Merchant Center | built in (`connect google-merchant-center`), read only | built: from the Merchant API Reports v1 docs, tested against recorded answers; not run on a live account | daily clicks and impressions for free listings and Shopping ads, and product counts by status; no product ids, titles or prices |
-| Microsoft Advertising | built in (`connect microsoft-ads`), read only | built: from the Bing Ads API v13 REST docs, tested against recorded answers; not run on a live account | daily spend and results by campaign; no audiences, keywords, people or creative |
-| LinkedIn Ads | built in (`connect linkedin-ads`), read only | built: from the LinkedIn Marketing API docs (202611), tested against recorded answers; not run on a live ad account | daily spend and results by campaign; no audiences, creatives or member data |
-| Reddit Ads | built in (`connect reddit-ads`), read only | built: from the Reddit Ads API docs (v3), tested against recorded answers; not run on a live account | daily spend and attributed purchases by campaign; no audiences, communities, keywords, people or creative |
-| Snapchat Ads | built in (`connect snapchat-ads`), read only | built: from the Snapchat Marketing API docs (v1), tested against recorded answers; not run on a live account | daily spend and attributed purchases by campaign; no audiences, creatives, people or pixel events |
-| TikTok Ads | built in (`connect tiktok-ads`), read only | built: from the TikTok API for Business docs (v1.3), tested against recorded answers; not run on a live ad account | daily spend and results by campaign; no audiences, creatives or people |
-| Pinterest Ads | built in (`connect pinterest-ads`), read only | built: from the Pinterest API v5 docs, tested against recorded answers; not run on a live ad account | daily spend and results by campaign; no audiences, pins, creatives or people |
+| Google Ads | built in (`connect google-ads`), read only | built: from the Google Ads API docs (v26), unit tested against the responses those docs describe; not run on a live account | daily cost and results by campaign and ad group; no audiences, keywords, people or creative |
+| Google Merchant Center | built in (`connect google-merchant-center`), read only | built: from the Merchant API Reports v1 docs, unit tested against the responses those docs describe; not run on a live account | daily clicks and impressions for free listings and Shopping ads, and product counts by status; no product ids, titles or prices |
+| Microsoft Advertising | built in (`connect microsoft-ads`), read only | built: from the Bing Ads API v13 REST docs, unit tested against the responses those docs describe; not run on a live account | daily spend and results by campaign; no audiences, keywords, people or creative |
+| LinkedIn Ads | built in (`connect linkedin-ads`), read only | built: from the LinkedIn Marketing API docs (202611), unit tested against the responses those docs describe; not run on a live ad account | daily spend and results by campaign; no audiences, creatives or member data |
+| Reddit Ads | built in (`connect reddit-ads`), read only | built: from the Reddit Ads API docs (v3), unit tested against the responses those docs describe; not run on a live account | daily spend and attributed purchases by campaign; no audiences, communities, keywords, people or creative |
+| Snapchat Ads | built in (`connect snapchat-ads`), read only | built: from the Snapchat Marketing API docs (v1), unit tested against the responses those docs describe; not run on a live account | daily spend and attributed purchases by campaign; no audiences, creatives, people or pixel events |
+| TikTok Ads | built in (`connect tiktok-ads`), read only | built: from the TikTok API for Business docs (v1.3), unit tested against the responses those docs describe; not run on a live ad account | daily spend and results by campaign; no audiences, creatives or people |
+| Pinterest Ads | built in (`connect pinterest-ads`), read only | built: from the Pinterest API v5 docs, unit tested against the responses those docs describe; not run on a live ad account | daily spend and results by campaign; no audiences, pins, creatives or people |
 | Google Search Console | catalog | planned: needs Google sign-in | |
 | PostHog, Mixpanel | catalog | planned: query results come as arrays or streams, which need a runner change | |
 

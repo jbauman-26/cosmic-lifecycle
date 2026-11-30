@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { createServer } from 'node:http'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -71,10 +72,26 @@ describe('first run for a new user', { timeout: 60_000 }, () => {
     expect(r.out).toMatch(/Wrote \/\S+lifecycle-dashboard\.html\. It stays on this machine\./)
   })
 
-  it('login with no token says Cloud is by invitation and links the waitlist the README uses', () => {
+  it('login with no token says Cloud is by invitation and links the waitlist the README uses', async () => {
     expect(readFileSync('README.md', 'utf8')).toContain(WAITLIST_URL)
-    const r = cosmic(fresh(), ['login'])
-    expect(r.code).toBe(1)
+    // A local stand-in for Cloud's device start, so the test never reaches the real Cloud.
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ device_code: 'ccd_test', user_code: 'BCDF-GHJK', verification_uri: 'http://127.0.0.1/device', verification_uri_complete: 'http://127.0.0.1/device?code=BCDF-GHJK', expires_in: 600, interval: 5 }))
+    })
+    await new Promise<void>((d) => server.listen(0, '127.0.0.1', () => d()))
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`
+    const child = spawn(process.execPath, [join(process.cwd(), 'dist/cli.js'), 'login', '--url', url], {
+      env: { ...process.env, LIFECYCLE_HOME: fresh(), LIFECYCLE_NO_KEYCHAIN: '1', LIFECYCLE_NO_UPDATE_CHECK: '1', LIFECYCLE_CLOUD_TOKEN: '', COSMIC_CLOUD_TOKEN: '', LIFECYCLE_CLOUD_URL: '' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let out = ''
+    child.stdout.on('data', (b) => (out += b))
+    child.stderr.on('data', (b) => (out += b))
+    const code = await new Promise<number | null>((d) => child.on('close', d))
+    server.close()
+    const r = { code, out, err: '' }
+    expect(r.code).toBe(0)
     expect(r.err + r.out).toContain('by invitation')
     expect(r.err + r.out).toContain(WAITLIST_URL)
   })
