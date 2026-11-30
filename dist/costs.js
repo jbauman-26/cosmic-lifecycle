@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { CliError } from './errors.js';
-import { appHome } from './paths.js';
+import { appHome, ensureHome } from './paths.js';
 import { aggregateCosts } from './sources/shopify-costs.js';
 // The owner's cost inputs for contribution margin, in the file the Cosmic AI app writes:
 // $LIFECYCLE_HOME/costs.json. The shape is the app's (cosmic-ai-desktop/docs/margin-contract.md,
@@ -81,7 +81,7 @@ export function readCosts() {
     }
 }
 function writeCostsFile(c) {
-    mkdirSync(appHome(), { recursive: true, mode: 0o700 });
+    ensureHome();
     const tmp = `${costsPath()}.tmp`;
     writeFileSync(tmp, JSON.stringify({ ...c, updated_at: new Date().toISOString() }, null, 2) + '\n', { mode: 0o600 });
     renameSync(tmp, costsPath());

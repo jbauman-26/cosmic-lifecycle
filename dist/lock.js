@@ -1,6 +1,6 @@
-import { linkSync, mkdirSync, openSync, closeSync, readFileSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
+import { linkSync, openSync, closeSync, readFileSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
-import { appHome } from './paths.js';
+import { appHome, ensureHome } from './paths.js';
 import { readRawConfig } from './config.js';
 import { CliError } from './errors.js';
 // One process per home folder. The local database is a PGlite folder, and two
@@ -94,7 +94,7 @@ function clearStale(judged) {
     rmSync(aside, { force: true });
 }
 function tryCreate(command) {
-    mkdirSync(appHome(), { recursive: true, mode: 0o700 });
+    ensureHome();
     let fd;
     try {
         fd = openSync(lockPath(), 'wx', 0o600);

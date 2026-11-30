@@ -1,6 +1,6 @@
-import { linkSync, mkdirSync, openSync, closeSync, readFileSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
+import { linkSync, openSync, closeSync, readFileSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
-import { appHome } from './paths.js'
+import { appHome, ensureHome } from './paths.js'
 import { readRawConfig } from './config.js'
 import { CliError } from './errors.js'
 
@@ -98,7 +98,7 @@ function clearStale(judged: LockInfo | null) {
 }
 
 function tryCreate(command: string): boolean {
-  mkdirSync(appHome(), { recursive: true, mode: 0o700 })
+  ensureHome()
   let fd: number
   try {
     fd = openSync(lockPath(), 'wx', 0o600)

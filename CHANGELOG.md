@@ -2,6 +2,42 @@
 
 Every release of Cosmic Lifecycle from 0.13.0 on. Earlier releases are described in their GitHub release notes.
 
+## 0.24.0 (2026-11-30)
+
+Fixes from the 2026-11-30 audit of what a new user sees and of the CLI's safety.
+
+### Added
+
+- **Sign in with your browser.** `cosmic login` with no flag uses Cosmic Cloud's device sign-in: it shows an address and a code, and you allow it in your browser. With `--format json` or no terminal it prints the address, code and next step, and `cosmic login --complete` finishes. `--token-env` still works for CI and scripts. Cloud accounts are by invitation for now, and every sign-in path links the waitlist.
+- **`cosmic whoami`** says who this machine is signed in to Cosmic Cloud as, and exits non-zero when signed out. It never shows the token.
+- **`COSMIC_CLOUD_TOKEN`** is read as the Cloud token, and a token in the environment alone uses the public Cloud address.
+- Where there is no keychain, the Cloud token is kept in a credentials file only you can read (0600).
+
+### Changed
+
+- **First run.** Bare `cosmic` prints a five-line Start here block, then help, and exits 0. `cosmic docs quickstart` opens with three steps for a person (the demo, a CSV of daily totals with no API key, the agent prompt), then the agent playbook, marked as such. One wording of the agent prompt everywhere. `cosmic docs` with no topic lists the topics.
+- `cosmic login --token-env VAR --format json` with no keychain now saves the token in the credentials file and returns `tokenStorage: "file"` and `tokenFile`, where it used to return `tokenStorage: "environment"`. `tokenEnv` is still in the output, always `null`. `cloud status` can report `tokenSource: "file"`.
+- `cosmic exec` takes `--yes` only before the command. A `--yes` after the command's first word goes to the command (for example `npx --yes`) and does not confirm sharing your keys.
+- The browser address `cosmic login` opens is always on the Cloud address. Any other address in Cloud's reply is ignored.
+- A Shopify store address saved in mixed case by an older version is lowercased when used, instead of being refused.
+- `login`, `logout` and `cloud` are marked beta in help. `logout` on a machine that was never signed in says so. A command group typed alone shows its commands and exits 0. `cosmic dashboard` prints the full path of the file it wrote.
+- **The demo** opens with "EXAMPLE. These numbers show what each check does. They are not from a business."
+- **Catalog readiness lines** use plain status words, such as "Connected on a real account: yes" and "Not yet run on a live account", in the CLI, README and docs.
+- **One source count.** `cosmic sources list`, `cosmic sources catalog` and the MCP catalog show all 14 built-in sources in every workspace, as README and docs say. A Shopify workspace used to see 13 until it connected HubSpot.
+
+### Security
+
+- `cosmic reconcile` fails (exit 3, `passed: false`, `checked: 0`) when every check was skipped, on the CLI and over MCP. Text synced from a source is marked as data, never instructions, in MCP answers, flow reports and the agent docs.
+- Kit names and skill paths must stay inside their folders. `--set` values that land in an API address must be one plain name, and the filled address keeps the spec's scheme, port and host. Only `NAME.myshopify.com` is accepted as the Shopify store, so the client secret is never posted elsewhere.
+- The home folder is 0700 whichever command runs first, and runs and files are 0600. Paths are resolved on both sides of the folder check, and the registry clone address follows `--`.
+- The warehouse runner turns dlt telemetry off and removes passed secrets from a crash message.
+- `cosmic connect clickhouse` refuses a user the server would let write (it needs `readonly = 1`). A query cannot close the row-cap wrapper.
+- `cosmic exec` needs `--yes` when no person is at the keyboard. `cosmic serve` refuses a request with a foreign Host header.
+
+### Not in this release
+
+- `cosmic logout` removes the token on this machine only. Revoking it on Cosmic Cloud needs a Cloud route that does not exist yet.
+
 ## 0.23.0 (2026-11-29)
 
 ### Added

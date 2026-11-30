@@ -234,8 +234,14 @@ export async function reconcile(db: Db, t: Tolerances = tolerances(), ws: Worksp
       )
     }
   })
-  return { passed: !checks.some((c) => c.status === 'fail'), checks }
+  // Every check skipped means nothing was checked: never call that passed. `checked` counts the checks that ran.
+  const checked = checks.filter((c) => c.status !== 'skipped').length
+  return { passed: checked > 0 && !checks.some((c) => c.status === 'fail'), checked, checks }
 }
+
+// Exit codes for `cosmic reconcile`: 0 passed, 1 a check failed, 3 nothing was checked (as `cosmic verdict` uses 3).
+export const RECONCILE_UNCHECKED_EXIT = 3
+export const reconcileExit = (r: { passed: boolean; checked: number }) => (r.passed ? 0 : r.checked ? 1 : RECONCILE_UNCHECKED_EXIT)
 
 // Every report calls this, so a number can never appear without its status.
 // A Shopify workspace never writes a `reference` row, so its line reads exactly as before 0.14.0.

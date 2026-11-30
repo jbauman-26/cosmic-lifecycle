@@ -1,10 +1,10 @@
 import { readConfig, writeConfig } from '../config.js';
 import { setSecret, getSecret, envName, keepRotated, useKeychain } from '../secrets.js';
 import { CliError } from '../errors.js';
-import { clickhouseRun, clickhouseTables, clickhouseUrl } from '../clickhouse.js';
+import { assertClickhouseReadOnly, clickhouseRun, clickhouseTables, clickhouseUrl } from '../clickhouse.js';
 import { settingValue } from '../config.js';
 import { Klaviyo } from '../sources/klaviyo.js';
-import { shopifyToken } from '../sources/shopify.js';
+import { assertShopifyStore, shopifyToken } from '../sources/shopify.js';
 import { ga4AccessToken, fetchGa4Daily } from '../sources/ga4.js';
 import { Stripe, isRestrictedKey, stripeMode } from '../sources/stripe.js';
 import { MetaAds, normalizeAccountId } from '../sources/meta.js';
@@ -58,13 +58,14 @@ export async function connectKlaviyo(opts) {
 export async function connectShopify(opts) {
     if (!opts.store || !opts.clientId)
         throw new CliError('Store and client ID are required.', 'cosmic connect shopify --store NAME.myshopify.com --client-id ID --secret-env NAME');
+    const store = assertShopifyStore(opts.store.trim().toLowerCase());
     const secret = opts.secretEnv ? fromEnv(opts.secretEnv) : getSecret('shopify-client-secret');
     if (!secret)
         throw new CliError('No Shopify client secret given.', 'cosmic connect shopify --secret-env NAME', 'missing_secret');
-    await shopifyToken(opts.store, opts.clientId, secret);
+    await shopifyToken(store, opts.clientId, secret);
     const kept = opts.secretEnv ? keepKeys([['shopify-client-secret', secret]]) : NO_KEYS;
-    writeConfig({ ...readConfig(), shopify: { store: opts.store, clientId: opts.clientId } });
-    return { connected: true, store: opts.store, ...kept };
+    writeConfig({ ...readConfig(), shopify: { store, clientId: opts.clientId } });
+    return { connected: true, store, ...kept };
 }
 export async function connectGa4(opts) {
     if (!opts.property || !opts.clientId)
@@ -318,7 +319,9 @@ export async function connectClickhouse(opts) {
     if (!password)
         throw new CliError('No ClickHouse password given.', next, 'missing_secret');
     const settings = { url: clickhouseUrl(opts.url), user: opts.user, password };
-    const r = await clickhouseTables(settings, clickhouseRun(settings), { maxDays: settingValue('reconcile.freshness_days') });
+    const run = clickhouseRun(settings);
+    const r = await clickhouseTables(settings, run, { maxDays: settingValue('reconcile.freshness_days') });
+    await assertClickhouseReadOnly(run);
     const kept = opts.passwordEnv ? keepKeys([['clickhouse-password', password]]) : NO_KEYS;
     writeConfig({ ...readConfig(), clickhouse: { url: settings.url, user: settings.user, connectedAt: new Date().toISOString() } });
     return { connected: true, host: r.source.host, user: settings.user, databases: r.source.databases, tables: r.tables.length, trust: r.trust, ...kept };

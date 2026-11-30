@@ -3,7 +3,7 @@ import type { Db, Tx } from './db.js'
 import { CliError } from './errors.js'
 import { MIGRATIONS, SCRAMBLED_ID_COLUMNS } from './schema.js'
 import { settingValue } from './config.js'
-import { assertNoPersonalColumns, markCatalog, type CatalogColumn } from './sql-guard.js'
+import { assertBalanced, assertNoPersonalColumns, markCatalog, tokenize, type CatalogColumn } from './sql-guard.js'
 import { sourceOfSchema } from './warehouse-names.js'
 import { scrubRows } from './personal.js'
 
@@ -45,6 +45,7 @@ export async function assertNoPersonal(db: Tx, body: string) {
 export async function runQuery(db: Db, sql: string, cap = rowCap()) {
   const body = assertReadOnlySql(sql)
   await assertNoPersonal(db, body)
+  assertBalanced(tokenize(body))
   let rows
   try {
     rows = await db.readOnly(`SELECT * FROM (${body}) AS q LIMIT ${cap + 1}`)
