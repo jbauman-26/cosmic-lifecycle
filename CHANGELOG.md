@@ -16,6 +16,10 @@ Fixes from the 2026-11-30 audit of what a new user sees and of the CLI's safety.
 ### Changed
 
 - **First run.** Bare `cosmic` prints a five-line Start here block, then help, and exits 0. `cosmic docs quickstart` opens with three steps for a person (the demo, a CSV of daily totals with no API key, the agent prompt), then the agent playbook, marked as such. One wording of the agent prompt everywhere. `cosmic docs` with no topic lists the topics.
+- `cosmic login --token-env VAR --format json` with no keychain now saves the token in the credentials file and returns `tokenStorage: "file"` and `tokenFile`, where it used to return `tokenStorage: "environment"`. `tokenEnv` is still in the output, always `null`. `cloud status` can report `tokenSource: "file"`.
+- `cosmic exec` takes `--yes` only before the command. A `--yes` after the command's first word goes to the command (for example `npx --yes`) and does not confirm sharing your keys.
+- The browser address `cosmic login` opens is always on the Cloud address. Any other address in Cloud's reply is ignored.
+- A Shopify store address saved in mixed case by an older version is lowercased when used, instead of being refused.
 - `login`, `logout` and `cloud` are marked beta in help. `logout` on a machine that was never signed in says so. A command group typed alone shows its commands and exits 0. `cosmic dashboard` prints the full path of the file it wrote.
 - **The demo** opens with "EXAMPLE. These numbers show what each check does. They are not from a business."
 - **Catalog readiness lines** use plain status words, such as "Connected on a real account: yes" and "Not yet run on a live account", in the CLI, README and docs.

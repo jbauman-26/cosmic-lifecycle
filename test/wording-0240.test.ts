@@ -33,6 +33,7 @@ describe('0.24.0 wording', { timeout: 60_000 }, () => {
 
   it('catalog readiness lines use plain status wording', () => {
     for (const s of ALL_NATIVE) expect(s.tested, s.slug).not.toMatch(BANNED)
+    for (const s of ALL_NATIVE) expect(s.tested, s.slug).not.toMatch(/test account/i)
     expect(ALL_NATIVE.find((s) => s.slug === 'shopify')!.tested).toContain('Connected on a real account: yes')
     expect(ALL_NATIVE.find((s) => s.slug === 'meta')!.tested).toContain('Not yet run on a live ad account')
     const r = cosmic(fresh(), ['sources', 'catalog'])

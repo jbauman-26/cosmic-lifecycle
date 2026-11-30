@@ -89,6 +89,15 @@ describe('29. exec asks a script or agent to confirm', { timeout: 60_000 }, () =
     expect(yes.status).toBe(0)
     expect(yes.stdout).toContain('ran')
   })
+  it('leaves a --yes after the command to the command, and still asks', () => {
+    const show = ['-e', 'console.log(JSON.stringify(process.argv.slice(1)))']
+    const no = cosmic(['exec', process.execPath, ...show, 'a', '--yes'])
+    expect(no.status).not.toBe(0)
+    expect(no.stdout + no.stderr).toContain('no person is at the keyboard')
+    const yes = cosmic(['exec', '--yes', process.execPath, ...show, 'a', '--yes'])
+    expect(yes.status).toBe(0)
+    expect(yes.stdout).toContain('["a","--yes"]')
+  })
 })
 
 describe('30 and 31. the Python runner', () => {

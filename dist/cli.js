@@ -168,7 +168,7 @@ async function finishLogin(url, token, who = null) {
     setSetting('cloud.url', v.url);
     const tokenStorage = useKeychain() ? 'keychain' : 'file';
     const note = tokenStorage === 'file' ? `There is no keychain here, so the token is saved in ${credentialsPath()}, readable only by you.` : 'The token is in the keychain.';
-    emit(format(), { loggedIn: true, url: v.url, store: v.store, email: who?.email ?? null, role: who?.role ?? null, connections: v.connections.length, tokenStorage, tokenFile: tokenStorage === 'file' ? credentialsPath() : null, note }, () => [`Logged in to Cosmic Cloud${who?.email ? ` as ${who.email}` : ''}. Store: ${v.store.name}`, `Address: ${v.url}`, note, '', ...cloudNextSteps(v.url, v.store.id, v.connections)].join('\n'));
+    emit(format(), { loggedIn: true, url: v.url, store: v.store, email: who?.email ?? null, role: who?.role ?? null, connections: v.connections.length, tokenStorage, tokenFile: tokenStorage === 'file' ? credentialsPath() : null, tokenEnv: null, note }, () => [`Logged in to Cosmic Cloud${who?.email ? ` as ${who.email}` : ''}. Store: ${v.store.name}`, `Address: ${v.url}`, note, '', ...cloudNextSteps(v.url, v.store.id, v.connections)].join('\n'));
 }
 // A browser can open here: a desktop session, not an SSH login.
 const canOpenBrowser = () => !process.env.SSH_CONNECTION && !process.env.SSH_TTY && (process.platform === 'darwin' || process.platform === 'win32' || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY));
@@ -1640,11 +1640,26 @@ tools.command('runs').option('--limit <n>', 'runs to show', '20').description('R
     const r = listRuns(Number(opts.limit));
     emit(format(), r, () => (r.length ? r.map((x) => `${x.id}  ${x.startedAt.slice(0, 16).replace('T', ' ')}  ${x.status.padEnd(9)} ${x.tool}`).join('\n') : 'No tool runs yet.'));
 }));
+// Takes --yes, then an optional --, from the front. Anything after the command's first word is the command's.
+function splitExecArgs(args) {
+    const rest = [...args];
+    const yes = rest[0] === '--yes';
+    if (yes)
+        rest.shift();
+    if (rest[0] === '--')
+        rest.shift();
+    return { yes, command: rest };
+}
 // Exec: runs any command with your keys in its environment,
 // so a script or agent can use them without the keys ever being printed or pasted.
-program.command('exec').argument('<command...>').description('Run a command with your saved keys in its environment. The command can read and send every key').option('--yes', 'confirm when no person is at the keyboard (scripts and agents)').allowUnknownOption().action(run(async (command, opts) => {
+program.command('exec').argument('<command...>').description('Run a command with your saved keys in its environment. The command can read and send every key. Put --yes before the command to confirm when no person is at the keyboard').usage('[--yes] [--] <command...>').allowUnknownOption().action(run(async (args) => {
+    // --yes counts only before the command, so a --yes meant for the command (npx --yes) still reaches it.
+    // Read by hand: commander would take it from anywhere, and positional options would break --format after a command.
+    const { yes, command } = splitExecArgs(args);
+    if (!command.length)
+        throw new CliError('No command to run.', 'cosmic exec --yes -- your-command', 'bad_args');
     // Every saved key goes to the command. A script or agent must say so on purpose.
-    if (!process.stdin.isTTY && !opts.yes)
+    if (!process.stdin.isTTY && !yes)
         throw new CliError('cosmic exec gives the command every saved key, and no person is at the keyboard to see it.', `Check the command, then run: cosmic exec --yes -- ${command.join(' ')}`, 'confirm_needed');
     const env = { ...process.env };
     const provided = [];

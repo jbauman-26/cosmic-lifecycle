@@ -534,7 +534,7 @@ Log in:
   checks the token with Cloud (GET /api/v1/store), saves the address in
   config.json (cloud.url) and the token in the keychain. The token is never printed.
   With no terminal, or with --format json (an agent), login prints the address,
-  code and next step as JSON and stops. Run cosmic login --complete after the
+  code and next step (as JSON with --format json) and stops. Run cosmic login --complete after the
   sign-in is allowed. The code runs out after 10 minutes.
   cosmic whoami shows who is signed in and to which address, and exits 1 when
   signed out. cosmic cloud status shows the store, where the token comes from,
