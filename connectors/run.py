@@ -226,12 +226,18 @@ def scrub(text: str) -> str:
     return text
 
 
-def fill(value: Any, params: dict[str, str]) -> Any:
+# A setting placed in a URL (the base_url host or path, or an endpoint path) is one plain name, so it can never
+# change which host the request and its key go to. No / ? # @ : spaces or a leading dot.
+URL_KEYS = frozenset({"base_url", "path"})
+URL_PARAM = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9._-]*$")
+
+
+def fill(value: Any, params: dict[str, str], key: str | None = None) -> Any:
     """Replace {secret:NAME} and {param:NAME} placeholders anywhere in the config."""
     if isinstance(value, dict):
-        return {k: fill(v, params) for k, v in value.items()}
+        return {k: fill(v, params, k) for k, v in value.items()}
     if isinstance(value, list):
-        return [fill(v, params) for v in value]
+        return [fill(v, params, key) for v in value]
     if isinstance(value, str):
         def sub(m: re.Match[str]) -> str:
             kind, name = m.group(1), m.group(2)
@@ -242,9 +248,31 @@ def fill(value: Any, params: dict[str, str]) -> Any:
                 return found
             if name not in params:
                 raise ValueError(f"Missing setting {name}. Connect the source again with it.")
+            if key in URL_KEYS and not URL_PARAM.match(params[name]):
+                raise ValueError(f"The setting {name} must be a plain name with only letters, numbers, dots, dashes and underscores. Connect the source again with it.")
             return params[name]
         return PLACEHOLDER.sub(sub, value)
     return value
+
+
+def check_host(template: str, filled: str) -> None:
+    """The filled base_url keeps the spec's scheme and port and its host: the same host, or the spec's suffix."""
+    from urllib.parse import urlsplit
+
+    u = urlsplit(filled)
+    host = u.hostname or ""
+    raw_host = template.split("://", 1)[-1].split("/", 1)[0]
+    suffix = raw_host[raw_host.rfind("}") + 1:] if "}" in raw_host else None
+    t = urlsplit(PLACEHOLDER.sub("x", template))
+    ok = u.scheme == t.scheme and not u.username and not u.password and u.port == t.port
+    if suffix is None:
+        ok = ok and host == (t.hostname or "")
+    elif suffix:
+        ok = ok and host.endswith(suffix.lower()) and len(host) > len(suffix)
+    else:
+        ok = ok and bool(re.match(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$", host))
+    if not ok:
+        raise ValueError("The settings point this source at an address it does not use, so nothing was sent. Check the values you passed with --set.")
 
 
 def from_base_paginator(next_url_path: str, base_url: str):
@@ -280,6 +308,9 @@ def build_source(job: dict[str, Any]):
     from dlt.sources.rest_api import rest_api_source
 
     config = fill(job["source"]["config"], job.get("params", {}))
+    template = str((job["source"]["config"].get("client") or {}).get("base_url", ""))
+    if template:
+        check_host(template, str((config.get("client") or {}).get("base_url", "")))
     config = custom_paginators(config, str((config.get("client") or {}).get("base_url", "")))
     source = rest_api_source(config, name=job["source"]["slug"].replace("-", "_"))
     if job.get("personal_data", "strip") == "strip":

@@ -222,6 +222,14 @@ export function explain(error: string) {
   return error
 }
 
+const URL_PARAM = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/
+// The {param:NAME} settings a spec puts in its base_url or an endpoint path.
+export function urlParams(config: unknown, key?: string, out = new Set<string>()): Set<string> {
+  if (Array.isArray(config)) for (const v of config) urlParams(v, key, out)
+  else if (config && typeof config === 'object') for (const [k, v] of Object.entries(config)) urlParams(v, k, out)
+  else if (typeof config === 'string' && (key === 'base_url' || key === 'path')) for (const m of config.matchAll(/\{param:([A-Za-z0-9_]+)\}/g)) out.add(m[1]!)
+  return out
+}
 const KV = /^([A-Za-z0-9_]+)=(.+)$/
 
 export async function connectSource(slug: string, opts: { secret?: string[]; set?: string[]; keepPersonalData?: boolean; skipCheck?: boolean }) {
@@ -249,6 +257,13 @@ export async function connectSource(slug: string, opts: { secret?: string[]; set
   const missingParams = source.params.filter((p) => !params[p.name])
   if (missingParams.length) {
     throw new CliError(`${source.name} needs ${missingParams.map((p) => p.name).join(', ')}.`, `cosmic warehouse connect ${slug} ${missingParams.map((p) => `--set ${p.name}=${p.example}`).join(' ')}`, 'bad_value')
+  }
+  // A setting that lands in the API address must be one plain name, so it cannot send the key to another host.
+  // The runner checks the same rule and the final host again.
+  for (const name of urlParams(source.config)) {
+    if (params[name] !== undefined && !URL_PARAM.test(params[name]!)) {
+      throw new CliError(`${name} must be a plain name with only letters, numbers, dots, dashes and underscores, such as ${source.params.find((p) => p.name === name)?.example || 'acme'}.`, `cosmic warehouse show ${slug}`, 'bad_value')
+    }
   }
   const env = secretEnv(source, secrets)
   let check: Record<string, unknown> | null = null
