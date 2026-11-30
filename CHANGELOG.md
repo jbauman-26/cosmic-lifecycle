@@ -2,6 +2,26 @@
 
 Every release of Cosmic Lifecycle from 0.13.0 on. Earlier releases are described in their GitHub release notes.
 
+## 0.23.0 (2026-11-29)
+
+### Added
+
+- **Read a ClickHouse warehouse in place.** `cosmic connect clickhouse --url https://HOST:8443 --user NAME --password-env NAME` saves the address and user in config and the password with the other keys. `CLICKHOUSE_URL`, `CLICKHOUSE_USER` and `CLICKHOUSE_PASSWORD` override them and work without `cosmic init`.
+- **`cosmic clickhouse tables [--database NAME]`** lists databases and tables with row counts and the hours since the loader last wrote each one (`max(_fivetran_synced)`). **`cosmic clickhouse columns DATABASE.TABLE`** lists a table's columns with personal ones left out. **`cosmic clickhouse query "SELECT ..."`** runs one read-only SELECT, capped at `query.row_cap` rows.
+- Every answer names its source (host and `database.table`) and carries a trust line. A table past `reconcile.freshness_days` (2 days by default) is marked STALE, not hidden. The check is freshness only; nothing is reconciled against another source.
+- `cosmic doctor` adds a `clickhouse` line (can it be reached) and a `clickhouse-freshness` line when ClickHouse is configured, and nothing when it is not.
+- MCP tools `clickhouse_tables`, `clickhouse_columns` and `clickhouse_query`, listed only when ClickHouse is configured. `cosmic disconnect clickhouse` forgets the connection.
+
+### Security
+
+- The SQL is posted over HTTPS with basic auth and no ClickHouse setting, so a `readonly = 1` user works. Plain http is refused except on localhost.
+- Refused before anything is sent: any statement that is not one SELECT, write words, `SETTINGS`, `FORMAT`, `INTO OUTFILE`, system tables, backticks, table functions that read outside the connected tables (`url`, `remote`, `s3`, `merge` and others), and columns the personal data rules mark, including JSON, Array and Map columns. Email addresses and phone numbers in returned text are replaced.
+- This check reads the SQL text. The ClickHouse user's own SELECT-only grant is what stops a write, so connect a read-only user.
+
+### Not in this release
+
+- No copy into the local store, so `cosmic metrics`, `cosmic reconcile` and `cosmic query` do not see ClickHouse tables. Tables without `_fivetran_synced` show no load time. Views are not checked for renamed personal columns. Run on one Fivetran-loaded ClickHouse Cloud service.
+
 ## 0.22.2 (2026-11-29)
 
 ### Fixed

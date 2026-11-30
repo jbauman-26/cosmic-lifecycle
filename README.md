@@ -90,9 +90,25 @@ cosmic query "SELECT property_dealstage, count(*) FROM hubspot.deal GROUP BY 1"
 
 Nothing is copied. `cosmic schema`, `cosmic query` and the MCP server read the tables where they are, read-only. Columns that look personal (emails, names, phone numbers, addresses) are left out of the schema and refused in queries, and email addresses or phone numbers in returned text are replaced. Queries use the loader tables and built-in functions and types only: views, functions or casts defined in the database are refused, and columns of an extension or custom type (citext, an enum) are left out. The only check is freshness: when the loader last wrote each table (`_fivetran_synced`, or Airbyte's `_airbyte_extracted_at`). Every answer says so: "Freshness only... They are not reconciled against any other source." It never says passed. `cosmic disconnect pipeline:hubspot` forgets the schema.
 
-Postgres only. BigQuery and Snowflake are on the roadmap. The URL stays in your environment variable; set it wherever `cosmic sync` runs, including the GitHub Actions secrets for `cosmic deploy`.
+Postgres here; ClickHouse has its own commands, below. BigQuery and Snowflake are on the roadmap. The URL stays in your environment variable; set it wherever `cosmic sync` runs, including the GitHub Actions secrets for `cosmic deploy`.
 
 Column names come from Fivetran's published dbt source models and Airbyte's Stripe and Shopify streams. Tested on tables built in that shape and on a local Postgres 16 server, not yet on a real Fivetran or Airbyte load.
+
+### Loader writes to ClickHouse? Read it in place
+
+```sh
+export CLICKHOUSE_PASSWORD=...   # a user that can only SELECT
+cosmic connect clickhouse --url https://HOST:8443 --user NAME --password-env CLICKHOUSE_PASSWORD
+cosmic clickhouse tables                       # databases, tables, row counts, hours since the last load
+cosmic clickhouse columns google_search_console.site_report_by_site
+cosmic clickhouse query "SELECT date, sum(clicks) AS clicks FROM google_search_console.site_report_by_site GROUP BY date ORDER BY date DESC LIMIT 7"
+```
+
+Or skip `connect` and set `CLICKHOUSE_URL`, `CLICKHOUSE_USER` and `CLICKHOUSE_PASSWORD`; that works without `cosmic init`. Nothing is copied. The CLI posts one SELECT over HTTPS and sends no ClickHouse setting, so a user created with `readonly = 1` works. Before anything is sent it refuses writes, more than one statement, `SETTINGS`, `FORMAT`, system tables, table functions that read elsewhere (`url`, `remote`, `s3`, `merge`) and columns that look personal. Create the user with SELECT only: that grant, not this check, is what makes a write impossible.
+
+Every answer names its source (host and `database.table`) and carries a trust line with the hours since the loader last wrote each table (`max(_fivetran_synced)`). A table past `reconcile.freshness_days` (2 days unless you change it) is marked STALE in the table list, the trust line and `cosmic doctor`; it is still returned. The check is freshness only: these numbers are not reconciled against any other source. Results stop at `query.row_cap` rows and say when they were cut. The MCP server lists `clickhouse_tables`, `clickhouse_columns` and `clickhouse_query` when ClickHouse is configured. `cosmic disconnect clickhouse` forgets it.
+
+This is separate from `cosmic warehouse`, which loads API sources into the local store. Run on one Fivetran-loaded ClickHouse Cloud service so far.
 
 ## Same answer every time
 

@@ -598,7 +598,8 @@ describe('0.15.0', () => {
     expect(log).toMatch(/^## 0\.15\.1 \(2026-11-25\)/m)
     expect(log).toMatch(/^## 0\.15\.0 \(2026-11-25\)/m)
     expect(log).toMatch(/^## 0\.14\.1 \(2026-11-25\)/m)
-    expect(log).not.toMatch(/^## Unreleased/m)
+    // Notes for the next release may sit in one Unreleased section at the top. None may be left below a released version.
+    expect(log).not.toMatch(/^## \d[^\n]*\n[\s\S]*^## Unreleased/m)
     expect(log).not.toMatch(/[–—]/)
   })
 })

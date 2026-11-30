@@ -189,6 +189,12 @@ customer records, and has no account or server of ours in the path.
    If the user already loads Stripe or Shopify with Fivetran or Airbyte into their own Postgres,
    read those tables instead of connecting the API again:
      cosmic connect pipeline --tool fivetran --source stripe --schema stripe --url-env PIPELINE_DATABASE_URL
+   If the loader writes to ClickHouse, read it in place with a read-only user:
+     cosmic connect clickhouse --url https://HOST:8443 --user NAME --password-env CLICKHOUSE_PASSWORD
+   (or set CLICKHOUSE_URL, CLICKHOUSE_USER and CLICKHOUSE_PASSWORD, which needs no cosmic init)
+     cosmic clickhouse tables
+     cosmic clickhouse query "SELECT ... FROM database.table"
+   Quote the source and trust line with any number from it, and say so first when a table is STALE.
 4. Connect ONE source first, the one the user relies on most. For a store, Klaviyo
    takes about 2 minutes:
      cosmic sources catalog
@@ -424,6 +430,8 @@ cosmic sync [--since DATE] [--only SOURCE[,SOURCE]] [--cloud]
 cosmic disconnect SOURCE [--delete-data]
 cosmic schema [TABLE] [--cloud]
 cosmic query "SELECT ..." [--cloud]
+cosmic connect clickhouse --url https://HOST:8443 --user NAME --password-env VAR   (or set CLICKHOUSE_URL, CLICKHOUSE_USER, CLICKHOUSE_PASSWORD)
+cosmic clickhouse tables [--database NAME]|columns DATABASE.TABLE|query "SELECT ... FROM database.table"
 cosmic metrics list [--pack TYPE|all] [--cloud]|show NAME|run NAME... [--days N] [--cloud]|candidates
 cosmic metrics save NAME --sql 'SELECT ...' [--title TEXT] [--unit count|usd|percent|usd_per_recipient|ratio]
 cosmic metrics delete NAME

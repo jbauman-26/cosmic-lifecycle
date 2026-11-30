@@ -38,6 +38,8 @@ const Config = z
       // 0.21.0: any other schema a loader writes, read in place and checked for freshness only.
       schemas: z.record(z.string(), z.object({ tool: z.enum(['fivetran', 'airbyte']), urlEnv: z.string(), connectedAt: z.string(), tables: z.array(z.string()) })).default({}),
     }).optional(),
+    // A ClickHouse warehouse read in place over HTTPS. The password is in the keychain or the environment, never here.
+    clickhouse: z.object({ url: z.string(), user: z.string(), connectedAt: z.string() }).optional(),
     // Warehouse sources: settings only. Their keys live in the keychain or the environment.
     warehouse: z
       .object({

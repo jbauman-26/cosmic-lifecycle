@@ -46,6 +46,8 @@ const ENV = {
     'scrapecreators-key': 'LIFECYCLE_SCRAPECREATORS_KEY',
     // The store token `cosmic login` saves for Cosmic Cloud.
     'cloud-token': 'LIFECYCLE_CLOUD_TOKEN',
+    // The password of a read-only ClickHouse user. CLICKHOUSE_PASSWORD wins over both (src/clickhouse.ts).
+    'clickhouse-password': 'LIFECYCLE_CLICKHOUSE_PASSWORD',
 };
 export const useKeychain = () => process.platform === 'darwin' && !process.env.LIFECYCLE_NO_KEYCHAIN;
 // `security -i` reads the command from stdin, so the secret never appears in

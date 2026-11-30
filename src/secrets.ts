@@ -12,7 +12,7 @@ const service = () => {
   const ws = workspaceName()
   return ws ? `lifecycle-cli:${ws}` : 'lifecycle-cli'
 }
-export type SecretName = 'hubspot-token' | 'klaviyo-read-key' | 'shopify-client-secret' | 'shopify-customer-key' | 'database-url' | 'klaviyo-write-key' | 'ga4-client-secret' | 'ga4-refresh-token' | 'stripe-read-key' | 'meta-ads-token' | 'google-ads-client-secret' | 'google-ads-refresh-token' | 'google-merchant-center-client-secret' | 'google-merchant-center-refresh-token' | 'microsoft-ads-client-secret' | 'microsoft-ads-refresh-token' | 'microsoft-ads-developer-token' | 'linkedin-ads-client-secret' | 'linkedin-ads-refresh-token' | 'reddit-ads-client-secret' | 'reddit-ads-refresh-token' | 'snapchat-ads-client-secret' | 'snapchat-ads-refresh-token' | 'tiktok-ads-access-token' | 'pinterest-ads-client-secret' | 'pinterest-ads-refresh-token' | 'kie-api-key' | 'fal-key' | 'apify-token' | 'scrapecreators-key' | 'cloud-token'
+export type SecretName = 'hubspot-token' | 'klaviyo-read-key' | 'shopify-client-secret' | 'shopify-customer-key' | 'database-url' | 'klaviyo-write-key' | 'ga4-client-secret' | 'ga4-refresh-token' | 'stripe-read-key' | 'meta-ads-token' | 'google-ads-client-secret' | 'google-ads-refresh-token' | 'google-merchant-center-client-secret' | 'google-merchant-center-refresh-token' | 'microsoft-ads-client-secret' | 'microsoft-ads-refresh-token' | 'microsoft-ads-developer-token' | 'linkedin-ads-client-secret' | 'linkedin-ads-refresh-token' | 'reddit-ads-client-secret' | 'reddit-ads-refresh-token' | 'snapchat-ads-client-secret' | 'snapchat-ads-refresh-token' | 'tiktok-ads-access-token' | 'pinterest-ads-client-secret' | 'pinterest-ads-refresh-token' | 'kie-api-key' | 'fal-key' | 'apify-token' | 'scrapecreators-key' | 'cloud-token' | 'clickhouse-password'
 
 const ENV: Record<SecretName, string> = {
   'klaviyo-read-key': 'LIFECYCLE_KLAVIYO_READ_KEY',
@@ -50,6 +50,8 @@ const ENV: Record<SecretName, string> = {
   'scrapecreators-key': 'LIFECYCLE_SCRAPECREATORS_KEY',
   // The store token `cosmic login` saves for Cosmic Cloud.
   'cloud-token': 'LIFECYCLE_CLOUD_TOKEN',
+  // The password of a read-only ClickHouse user. CLICKHOUSE_PASSWORD wins over both (src/clickhouse.ts).
+  'clickhouse-password': 'LIFECYCLE_CLICKHOUSE_PASSWORD',
 }
 
 export const useKeychain = () => process.platform === 'darwin' && !process.env.LIFECYCLE_NO_KEYCHAIN

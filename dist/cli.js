@@ -2,10 +2,10 @@
 import { Command } from 'commander';
 import { emit, emitError } from './output.js';
 import { init } from './commands/init.js';
-import { connectGa4, connectGoogleAds, connectHubspot, connectKlaviyo, connectLinkedinAds, connectMerchantCenter, connectMeta, connectMicrosoftAds, connectPinterestAds, connectRedditAds, connectShopify, connectSnapchatAds, connectStripe, connectTiktokAds } from './commands/connect.js';
+import { connectClickhouse, connectGa4, connectGoogleAds, connectHubspot, connectKlaviyo, connectLinkedinAds, connectMerchantCenter, connectMeta, connectMicrosoftAds, connectPinterestAds, connectRedditAds, connectShopify, connectSnapchatAds, connectStripe, connectTiktokAds } from './commands/connect.js';
 import { doctor } from './commands/doctor.js';
 import { idleDb, openDb, migrate } from './db.js';
-import { readConfig, settingValue, writeConfig, removePipelineSchema } from './config.js';
+import { readConfig, settingValue, writeConfig, removePipelineSchema, removeConfigSection } from './config.js';
 import { getSecret, getSourceSecret, keepRotated } from './secrets.js';
 import { CliError } from './errors.js';
 import { changedSinceQuery, fetchOrderCount, fetchOrders, shopifyToken } from './sources/shopify.js';
@@ -72,6 +72,7 @@ import { NATIVE, chooseSources, disconnectNative, isNative, parseOnly } from './
 import { cloudNextSteps } from './cloud-start.js';
 import { CLOUD_TOKEN_ENV, CLOUD_URL_ENV, CloudClient, clean, cloudTokenSource, cloudUrl, isNotBuilt, loggedIn, verifiedCloudWorkspace } from './cloud.js';
 import { assertReadOnlySql } from './query.js';
+import { clickhouseColumns, clickhouseQuery, clickhouseRun, clickhouseTables, requireClickhouse } from './clickhouse.js';
 import { readCosts, setCost, setProductCosts, writeCosts, costsPath, COST_KEYS } from './costs.js';
 import { readFileSync } from 'node:fs';
 import { fetchCostOrders } from './sources/shopify-costs.js';
@@ -300,6 +301,14 @@ connect.command('ga4').option('--property <id>').option('--client-id <id>').opti
 connect.command('stripe').description('Read-only: charges, refunds, subscriptions. Totals only.').option('--key-env <name>', 'environment variable holding a restricted key').action(write('connect stripe', async (opts) => {
     const r = await connectStripe(opts);
     emit(format(), r, () => [`Connected to Stripe (${r.mode} mode)${r.subscriptions ? '' : '. This key cannot read subscriptions, so MRR is off.'}`, r.note, r.keyNote].filter(Boolean).join('\n'));
+}));
+connect.command('clickhouse').description('Read-only: a ClickHouse warehouse your loader (such as Fivetran) writes to, read in place over HTTPS. Use a user that can only SELECT')
+    .option('--url <url>', 'the HTTPS address, such as https://HOST:8443')
+    .option('--user <name>', 'a read-only ClickHouse user')
+    .option('--password-env <name>', 'environment variable holding that user\'s password')
+    .action(write('connect clickhouse', async (opts) => {
+    const r = await connectClickhouse(opts);
+    emit(format(), r, () => [`Connected to ClickHouse at ${r.host} as ${r.user}: ${r.tables} tables in ${r.databases.join(', ') || 'no database'}.`, r.trust.line, 'Next: cosmic clickhouse tables', r.keyNote].filter(Boolean).join('\n'));
 }));
 // 0.19.0: bring your own pipeline. Stripe or Shopify tables a Fivetran or Airbyte load keeps in the person's own Postgres.
 // 0.21.0: without --source, any schema the loader writes, read in place and checked for freshness only.
@@ -730,6 +739,15 @@ program.command('disconnect').argument('<source>', `${NATIVE.join(', ')}, a ware
         emit(format(), { source, removed: true }, () => `Disconnected the ${schema} pipeline schema. Nothing was copied from it, so nothing else to delete.`);
         return;
     }
+    // ClickHouse is read in place, so there is no loaded data to delete.
+    if (source === 'clickhouse') {
+        const configRemoved = removeConfigSection('clickhouse');
+        const key = deleteSecret('clickhouse-password');
+        if (!configRemoved && !key.removed)
+            throw new CliError('ClickHouse is not connected.', 'cosmic connect clickhouse --url https://HOST:8443 --user NAME --password-env NAME', 'not_connected');
+        emit(format(), { source, removed: true, configRemoved, keyRemoved: key.removed }, () => 'Disconnected ClickHouse. Nothing was copied from it, so nothing else to delete.');
+        return;
+    }
     if (!isNative(source)) {
         if (opts.deleteData)
             throw new CliError('--delete-data works for built-in sources only.', `cosmic warehouse disconnect ${source}, then drop its schema yourself`, 'bad_value');
@@ -892,6 +910,33 @@ program.command('query').argument('<sql>').description('Run one read-only SQL qu
     finally {
         await db.close();
     }
+}));
+// A ClickHouse warehouse a loader writes to, read in place. Works from CLICKHOUSE_URL, CLICKHOUSE_USER and
+// CLICKHOUSE_PASSWORD alone, so it needs no cosmic init.
+const clickhouse = program.command('clickhouse').description('Read a ClickHouse warehouse your loader (such as Fivetran) writes to. Read-only: every answer names its host and tables and says how fresh they are');
+clickhouse.command('tables').description('Databases and tables with row counts and when the loader last wrote each one (max of _fivetran_synced). Stale tables are flagged')
+    .option('--database <name>', 'only this database')
+    .action(run(async (opts) => {
+    const s = requireClickhouse();
+    const r = await clickhouseTables(s, clickhouseRun(s), { database: opts.database, maxDays: settingValue('reconcile.freshness_days') });
+    emit(format(), r, () => {
+        const rows = r.tables.map((t) => [`${t.database}.${t.table}`, t.rows === null ? '?' : String(t.rows), t.lastLoaded ? `${clock(t.lastLoaded)} UTC` : 'no load time', t.ageHours === null ? '' : `${t.ageHours} h`, t.status === 'stale' ? 'STALE' : t.status]);
+        const head = ['table', 'rows', 'last loaded', 'age', 'freshness'];
+        const w = head.map((h, i) => Math.max(h.length, ...rows.map((x) => x[i].length)));
+        return [`Source: ClickHouse ${r.source.host}`, [head, ...rows].map((x) => x.map((c, i) => c.padEnd(w[i])).join('  ').trimEnd()).join('\n'), r.trust.line].join('\n');
+    });
+}));
+clickhouse.command('columns').argument('<table>', 'DATABASE.TABLE').description('The columns of one table. Columns that look personal (emails, names, phone numbers, addresses) are left out, and queries that name them are refused')
+    .action(run(async (table) => {
+    const s = requireClickhouse();
+    const r = await clickhouseColumns(s, clickhouseRun(s), table);
+    emit(format(), r, () => [`Source: ClickHouse ${r.source.host}, ${r.source.tables[0]}`, ...r.columns.map((c) => `${c.name}  ${c.type}`), r.personalColumnsHidden ? `${r.personalColumnsHidden} personal column${r.personalColumnsHidden === 1 ? '' : 's'} left out.` : ''].filter(Boolean).join('\n'));
+}));
+clickhouse.command('query').argument('<sql>').description('Run one read-only SELECT. Write tables as database.table. Writes, settings and personal columns are refused before anything is sent')
+    .action(run(async (sql) => {
+    const s = requireClickhouse();
+    const r = await clickhouseQuery(s, clickhouseRun(s), sql, { cap: rowCap(), maxDays: settingValue('reconcile.freshness_days') });
+    emit(format(), r, () => `Source: ClickHouse ${r.source.host}${r.source.tables.length ? `, ${r.source.tables.join(', ')}` : ''}\n${r.trust.line}\n${JSON.stringify(r.rows, null, 2)}\n${r.rowCount} rows${r.truncated ? ' (capped)' : ''}`);
 }));
 // Verified metrics: fixed SQL, so the same question gets the same answer every time.
 const metrics = program.command('metrics').description('Verified metrics: the same SQL every time, with a trust line. Plus numbers of your own: metrics save');
