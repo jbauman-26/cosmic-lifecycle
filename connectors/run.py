@@ -536,7 +536,7 @@ def action_validate(job: dict[str, Any]) -> dict[str, Any]:
     text = json.dumps(job["source"]["config"])
     for name in set(_re.findall(r"\{secret:([A-Za-z0-9_]+)\}", text)):
         os.environ.setdefault(SECRET_PREFIX + name.upper(), "validate-only")
-    params = {n: "example" for n in set(_re.findall(r"\{param:([A-Za-z0-9_]+)\}", text))}
+    params = {n: "example.com" for n in set(_re.findall(r"\{param:([A-Za-z0-9_]+)\}", text))}
     source = build_source({**job, "params": {**params, **job.get("params", {})}})
     return {"resources": list(source.resources.keys())}
 
