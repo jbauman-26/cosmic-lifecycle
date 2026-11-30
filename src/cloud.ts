@@ -19,6 +19,8 @@ import { envName, getSecret } from './secrets.js'
 //    the public address: the command stops with `not_logged_in` before anything leaves.
 
 export const DEFAULT_CLOUD_URL = 'https://cloud.cosmicai.tech'
+// Cloud accounts are by invitation while it is in beta. The same list the README links.
+export const WAITLIST_URL = 'https://cosmicai.tech/cli#waitlist'
 export const CLOUD_URL_ENV = 'LIFECYCLE_CLOUD_URL'
 export const CLOUD_TOKEN_ENV = envName('cloud-token')
 const TIMEOUT_MS = 30_000

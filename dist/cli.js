@@ -32,7 +32,7 @@ import { shopifyGql } from './sources/shopify-bulk.js';
 import { runQuery, rowCap } from './query.js';
 import { PUBLIC_TABLES } from './schema.js';
 import { VERSION } from './version.js';
-import { DOCS } from './docs.js';
+import { AGENT_PROMPT, DOC_TOPICS, DOCS } from './docs.js';
 import { addKit, ensureRegistry, listKits, searchKits, showKit, validateRegistry } from './registry.js';
 import { accountSkillFiles, assertSlug, readSkillDir, skillsStatus, syncSkills, uninstallSkills } from './skills.js';
 import { feedbackUrl, openUrl } from './feedback.js';
@@ -50,7 +50,7 @@ import { tryWriteLock, withWriteLock } from './lock.js';
 import { trustLine } from './reconcile.js';
 import { defaultDays, metricCandidates } from './metrics.js';
 import { recordCustomQuery } from './query.js';
-import { basename } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { addNote, notesFor, NOTES_RULE, readNotes, removeNote } from './notes.js';
 import { checkSettings, lastLoaded, loadCharges, loadOrders, pipelineQuery } from './pipeline.js';
 import { syncFromPipeline } from './pipeline-sync.js';
@@ -70,7 +70,7 @@ import { READINESS_LEGEND } from './warehouse-catalog.js';
 import { randomUUID } from 'node:crypto';
 import { NATIVE, chooseSources, disconnectNative, isNative, parseOnly } from './native.js';
 import { cloudNextSteps } from './cloud-start.js';
-import { CLOUD_TOKEN_ENV, CLOUD_URL_ENV, CloudClient, clean, cloudTokenSource, cloudUrl, isNotBuilt, loggedIn, verifiedCloudWorkspace } from './cloud.js';
+import { CLOUD_TOKEN_ENV, CLOUD_URL_ENV, WAITLIST_URL, CloudClient, clean, cloudTokenSource, cloudUrl, isNotBuilt, loggedIn, verifiedCloudWorkspace } from './cloud.js';
 import { assertReadOnlySql } from './query.js';
 import { clickhouseColumns, clickhouseQuery, clickhouseRun, clickhouseTables, requireClickhouse } from './clickhouse.js';
 import { readCosts, setCost, setProductCosts, writeCosts, costsPath, COST_KEYS } from './costs.js';
@@ -161,12 +161,12 @@ const migrateIfFree = async (db, name) => {
 const CLOUD_FLAG = 'ask Cosmic Cloud instead of this machine. Needs cosmic login';
 const clock = (iso) => (iso ? iso.slice(0, 16).replace('T', ' ') : 'never');
 // Cosmic Cloud: sign in with a workspace token, then --cloud on a read command asks Cloud.
-program.command('login').description('Sign this machine in to Cosmic Cloud with a workspace token. The token is read from an environment variable and is never printed')
+program.command('login').description('(beta) Sign this machine in to Cosmic Cloud with a workspace token. Cloud accounts are by invitation for now. The token is read from an environment variable and is never printed')
     .option('--url <cloud url>', `Cosmic Cloud address. Default: ${CLOUD_URL_ENV}, then the saved address, then the public one`)
     .option('--token-env <VAR>', 'environment variable holding the token from Cosmic Cloud, Settings, Mac app access')
     .action(run(async (opts) => {
     if (!opts.tokenEnv)
-        throw new CliError('Which variable holds the Cosmic Cloud token?', 'export COSMIC_CLOUD_TOKEN=..., then cosmic login --token-env COSMIC_CLOUD_TOKEN', 'missing_secret');
+        throw new CliError(`Cosmic Cloud is in beta, and accounts are by invitation for now. Everything else in Cosmic CLI works without signing in.`, `Join the waitlist: ${WAITLIST_URL}. Already have a token? export COSMIC_CLOUD_TOKEN=..., then cosmic login --token-env COSMIC_CLOUD_TOKEN`, 'missing_secret');
     const token = process.env[opts.tokenEnv];
     if (!token)
         throw new CliError(`${opts.tokenEnv} is empty.`, `export ${opts.tokenEnv}=..., then run cosmic login again. Never paste the token into a chat.`, 'missing_secret');
@@ -184,7 +184,7 @@ program.command('login').description('Sign this machine in to Cosmic Cloud with 
     const note = tokenStorage === 'environment' ? `There is no keychain here, so the token was not saved: keep it in ${CLOUD_TOKEN_ENV}.` : null;
     emit(format(), { loggedIn: true, url: v.url, store: v.store, connections: v.connections.length, tokenStorage, tokenEnv: tokenStorage === 'environment' ? CLOUD_TOKEN_ENV : null, note }, () => [`Logged in to Cosmic Cloud. Store: ${v.store.name}`, `Address: ${v.url}`, note ?? 'The token is in the keychain.', '', ...cloudNextSteps(v.url, v.store.id, v.connections)].join('\n'));
 }));
-program.command('logout').description('Forget the Cosmic Cloud token and address on this machine').action(run(async () => {
+program.command('logout').description('(beta) Forget the Cosmic Cloud token and address on this machine').action(run(async () => {
     const removed = deleteSecret('cloud-token').removed;
     let urlRemoved = false;
     if (getSetting('cloud.url') !== undefined) {
@@ -194,9 +194,12 @@ program.command('logout').description('Forget the Cosmic Cloud token and address
     // A token left in the environment only works with an address the owner set in the environment too.
     const envStill = Boolean(process.env[CLOUD_TOKEN_ENV]) && Boolean(process.env[CLOUD_URL_ENV]);
     const note = envStill ? `${CLOUD_TOKEN_ENV} and ${CLOUD_URL_ENV} are still set in this environment, so --cloud commands still work until you unset them.` : process.env[CLOUD_TOKEN_ENV] ? `${CLOUD_TOKEN_ENV} is still set. Without a saved address it is not sent anywhere, but unset it if you are done with it.` : null;
-    emit(format(), { loggedOut: !envStill, tokenRemoved: removed, urlRemoved, note }, () => [envStill ? 'The saved token and address were removed.' : 'Logged out of Cosmic Cloud.', note, 'To stop the token working everywhere, revoke it in Cosmic Cloud under Settings.'].filter(Boolean).join('\n'));
+    // FU-10: say so plainly when there was nothing to forget, instead of "Logged out".
+    const wasLoggedIn = removed || urlRemoved;
+    const head = envStill ? 'The saved token and address were removed.' : wasLoggedIn ? 'Logged out of Cosmic Cloud.' : 'This machine was not logged in to Cosmic Cloud. Nothing to remove.';
+    emit(format(), { loggedOut: !envStill, wasLoggedIn, tokenRemoved: removed, urlRemoved, note }, () => [head, note, wasLoggedIn ? 'To stop the token working everywhere, revoke it in Cosmic Cloud under Settings.' : null].filter(Boolean).join('\n'));
 }));
-const cloud = program.command('cloud').description('Cosmic Cloud: the hosted copy of this workspace');
+const cloud = program.command('cloud').description('(beta) Cosmic Cloud: the hosted copy of this workspace. By invitation for now');
 cloud.command('fivetran').description('Show Fivetran sync history and the setup page for this Cloud store').action(run(async () => {
     const client = new CloudClient();
     const result = await client.fivetran();
@@ -1482,7 +1485,7 @@ secretsCmd.command('delete').argument('<name>').action(run(async (name) => {
     const r = deleteSecret(name);
     emit(format(), r, () => r.note);
 }));
-program.command('dashboard').description('Write one local HTML page: trust line, checks, metrics, flows, fixes and syncs')
+program.command('dashboard').description('Write one local HTML page: trust line, checks, metrics, flows, fixes and syncs. By default lifecycle-dashboard.html in the current folder')
     .option('--html <file>', 'where to write it', 'lifecycle-dashboard.html')
     .option('--days <n>', 'window in days (default: metrics.default_days, 90)')
     .action(run(async (opts) => {
@@ -1492,7 +1495,7 @@ program.command('dashboard').description('Write one local HTML page: trust line,
         const html = dashboardHtml(d);
         writeHtml(opts.html, html);
         saveArtifact(basename(opts.html), html);
-        emit(format(), { ...d, file: opts.html }, () => `${d.trust.line}\nWrote ${opts.html}. It stays on this machine.`);
+        emit(format(), { ...d, file: opts.html, path: resolve(opts.html) }, () => `${d.trust.line}\nWrote ${resolve(opts.html)}. It stays on this machine.`);
     }
     finally {
         await db.close();
@@ -1895,10 +1898,36 @@ program.command('doctor').description('Check keys, connections and sync age').ac
     if (!r.healthy)
         process.exitCode = 1;
 }));
-program.command('docs').argument('[topic]', `one of: ${Object.keys(DOCS).join(', ')}`, 'agents').description('Read the built-in docs').action(run(async (topic) => {
+program.command('docs').argument('[topic]', `one of: ${Object.keys(DOCS).join(', ')}`).description('Read the built-in docs. With no topic, lists the topics').action(run(async (topic) => {
+    if (!topic) {
+        const topics = [...new Set([...Object.keys(DOC_TOPICS), ...Object.keys(DOCS)])].filter((t) => t in DOCS).map((t) => ({ topic: t, about: DOC_TOPICS[t] ?? '' }));
+        emit(format(), { topics }, () => ['Topics. Read one with cosmic docs TOPIC:', ...topics.map((t) => `  ${t.topic.padEnd(16)}${t.about}`), '', 'New here? cosmic docs quickstart'].join('\n'));
+        return;
+    }
     const doc = DOCS[topic];
     if (!doc)
         throw new CliError(`No doc named ${topic}.`, 'cosmic docs commands');
     emit(format(), { topic, doc }, () => doc);
 }));
+// FU-10: a group typed alone, such as cosmic cloud, shows its commands and exits 0. A mistyped one still fails.
+// sources is left out: cosmic sources runs sources list.
+for (const g of [cloud, workspaceCmd, connect, clickhouse, metrics, costs, report, segments, kits, skills, notes, jobs, configCmd, secretsCmd, tools, files, warehouse]) {
+    g.allowExcessArguments().action(run(async (_opts, cmd) => {
+        if (cmd.args.length)
+            throw new CliError(`Unknown ${g.name()} command: ${cmd.args[0]}.`, `cosmic ${g.name()} --help`, 'bad_value');
+        g.help();
+    }));
+}
+// Bare cosmic: where to start, then the full help, exit 0.
+const START_HERE = [
+    'Start here:',
+    '  cosmic demo                   See every check work on an example. No keys needed.',
+    '  cosmic docs quickstart        Three steps to your own numbers.',
+    '  cosmic init --type shopify    Set up this machine (or ecommerce, saas, b2b, agency, creator).',
+    `  Or paste into Claude Code, Cursor or Codex: "${AGENT_PROMPT}"`,
+].join('\n');
+if (process.argv.length <= 2) {
+    console.log(`${START_HERE}\n`);
+    program.help();
+}
 await program.parseAsync();
