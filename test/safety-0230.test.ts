@@ -206,4 +206,19 @@ describe('9. the Shopify store host', () => {
       globalThis.fetch = real
     }
   })
+  it('still works with a store saved in mixed case by an older version', async () => {
+    expect(assertShopifyStore(' MyStore.MyShopify.com ')).toBe('mystore.myshopify.com')
+    const real = globalThis.fetch
+    let url = ''
+    globalThis.fetch = (async (u: string) => {
+      url = String(u)
+      return new Response(JSON.stringify({ access_token: 'tok' }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as typeof fetch
+    try {
+      expect(await shopifyToken('MyStore.myshopify.com', 'id', 'fixture-secret')).toBe('tok')
+      expect(url).toBe('https://mystore.myshopify.com/admin/oauth/access_token')
+    } finally {
+      globalThis.fetch = real
+    }
+  })
 })

@@ -6,13 +6,15 @@ const VERSION = SHOPIFY_VERSION;
 // The client secret is posted to this host, so only a real Shopify store address is accepted, on connect and
 // whenever a saved config is used.
 export const SHOPIFY_STORE = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
-export function assertShopifyStore(store) {
+// Lowercases first: a store saved in mixed case by an older version still works.
+export function assertShopifyStore(raw) {
+    const store = raw.trim().toLowerCase();
     if (!SHOPIFY_STORE.test(store))
         throw new CliError(`${JSON.stringify(store).slice(0, 80)} is not a Shopify store address.`, 'Use the address that ends in .myshopify.com, such as your-store.myshopify.com. It is in Shopify admin under Settings, Domains.', 'bad_store');
     return store;
 }
 export async function shopifyToken(store, clientId, clientSecret) {
-    assertShopifyStore(store);
+    store = assertShopifyStore(store);
     const body = await fetchJson(`https://${store}/admin/oauth/access_token`, {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
