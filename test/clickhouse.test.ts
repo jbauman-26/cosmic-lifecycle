@@ -133,6 +133,9 @@ describe('ClickHouse SQL safety', () => {
     ['a quoted system table', 'SELECT name FROM "system"."users"'],
     ['a table function that leaves the warehouse', `SELECT * FROM url('https://example.com/x', CSV)`],
     ['a table function over every table', `SELECT * FROM merge('klaviyo', '.*')`],
+    ['a table function that reads a table named in strings', `SELECT * FROM mergeTreeIndex('klaviyo', 'person')`],
+    ['a table function variant that is not listed by name', `SELECT * FROM icebergS3('https://example.com/x')`],
+    ['a dictionary read', `SELECT dictHas('people', 1)`],
     ['backticks', 'SELECT `email` FROM klaviyo.person'],
   ]
   it.each(refused)('refuses %s before anything is sent', async (_name, sql) => {

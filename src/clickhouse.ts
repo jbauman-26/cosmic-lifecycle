@@ -191,7 +191,9 @@ export async function clickhouseColumns(s: ClickhouseSettings, run: Run, name: s
 }
 
 // Table functions that read somewhere other than a connected table, and words that change how a statement runs.
-const TABLE_FUNCTIONS = new Set(['url', 'urlcluster', 'remote', 'remotesecure', 'cluster', 'clusterallreplicas', 'file', 'filecluster', 's3', 's3cluster', 'gcs', 'azureblobstorage', 'hdfs', 'mysql', 'postgresql', 'mongodb', 'redis', 'sqlite', 'odbc', 'jdbc', 'executable', 'merge', 'view', 'dictionary', 'input', 'deltalake', 'iceberg', 'hudi', 'loop'])
+const TABLE_FUNCTIONS = new Set(['url', 'urlcluster', 'remote', 'remotesecure', 'cluster', 'clusterallreplicas', 'file', 'filecluster', 's3', 's3cluster', 'gcs', 'azureblobstorage', 'hdfs', 'mysql', 'postgresql', 'mongodb', 'redis', 'sqlite', 'odbc', 'jdbc', 'executable', 'merge', 'view', 'dictionary', 'input', 'deltalake', 'iceberg', 'hudi', 'loop', 'hive', 'oss', 'cosn', 'paimon', 'ytsaurus', 'arrowflight', 'prometheusquery'])
+// Whole families, so a new variant (icebergS3, s3Cluster, mergeTreeIndex, dictHas) is refused without being listed.
+const OUTSIDE = /^(dict|joinget|remote|cluster|s3|gcs|azureblobstorage|hdfs|iceberg|deltalake|hudi|mergetree)/
 const WRITE_WORDS = new Set(['insert', 'alter', 'drop', 'truncate', 'create', 'delete', 'update', 'grant', 'revoke', 'attach', 'detach', 'optimize', 'kill', 'rename', 'exchange', 'outfile'])
 
 const NEXT = 'cosmic clickhouse tables lists the tables, and cosmic clickhouse columns DATABASE.TABLE the columns you can read.'
@@ -227,7 +229,7 @@ export function assertClickhouseSelect(sql: string) {
     if (WRITE_WORDS.has(t.value)) refuse(`the query holds the word ${t.value.toUpperCase()}. Only SELECT queries are allowed.`, 'read_only')
     if (t.value === 'settings') refuse('the query sets a ClickHouse setting. A read-only user is refused any setting.')
     if (t.value === 'format' && !call) refuse('the query names an output format. Cosmic sets the format itself.')
-    if (call &&(TABLE_FUNCTIONS.has(t.value) || /^(dictget|joinget)/.test(t.value))) refuse(`the query calls ${t.value}(), which reads outside the connected tables.`)
+    if (call &&(TABLE_FUNCTIONS.has(t.value) || OUTSIDE.test(t.value))) refuse(`the query calls ${t.value}(), which reads outside the connected tables.`)
   })
   return { body, tokens }
 }
