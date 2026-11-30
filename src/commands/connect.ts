@@ -1,6 +1,8 @@
 import { readConfig, writeConfig } from '../config.js'
 import { setSecret, getSecret, envName, keepRotated, useKeychain, type SecretName } from '../secrets.js'
 import { CliError } from '../errors.js'
+import { clickhouseRun, clickhouseTables, clickhouseUrl } from '../clickhouse.js'
+import { settingValue } from '../config.js'
 import { Klaviyo } from '../sources/klaviyo.js'
 import { shopifyToken } from '../sources/shopify.js'
 import { ga4AccessToken, fetchGa4Daily } from '../sources/ga4.js'
@@ -285,4 +287,18 @@ export async function connectPinterestAds(opts: { account?: string; clientId?: s
   if (!opts.refreshTokenEnv || !useKeychain()) keepRotated('pinterest-ads-refresh-token', token.refreshToken, refresh)
   writeConfig({ ...readConfig(), 'pinterest-ads': { account, clientId: opts.clientId, name: a.name, currency: a.currency, timezone: a.timezone } })
   return { connected: true, account, name: a.name, currency: a.currency, timezone: a.timezone, refreshTokenRotated: newest !== refresh, ...kept }
+}
+
+// A ClickHouse warehouse a loader writes to, read in place. The address and user go in config; the password is
+// kept like any other key. The check reads the table list, so a wrong password or an unreadable service fails here.
+export async function connectClickhouse(opts: { url?: string; user?: string; passwordEnv?: string }) {
+  const next = 'cosmic connect clickhouse --url https://HOST:8443 --user NAME --password-env CLICKHOUSE_PASSWORD'
+  if (!opts.url || !opts.user) throw new CliError('The ClickHouse address and user are required.', next)
+  const password = opts.passwordEnv ? fromEnv(opts.passwordEnv) : getSecret('clickhouse-password')
+  if (!password) throw new CliError('No ClickHouse password given.', next, 'missing_secret')
+  const settings = { url: clickhouseUrl(opts.url), user: opts.user, password }
+  const r = await clickhouseTables(settings, clickhouseRun(settings), { maxDays: settingValue('reconcile.freshness_days') })
+  const kept = opts.passwordEnv ? keepKeys([['clickhouse-password', password]]) : NO_KEYS
+  writeConfig({ ...readConfig(), clickhouse: { url: settings.url, user: settings.user, connectedAt: new Date().toISOString() } })
+  return { connected: true, host: r.source.host, user: settings.user, databases: r.source.databases, tables: r.tables.length, trust: r.trust, ...kept }
 }

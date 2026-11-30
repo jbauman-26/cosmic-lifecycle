@@ -18,10 +18,13 @@ import { SnapchatAds, snapAccessToken } from '../sources/snapchat-ads.js';
 import { TikTokAds } from '../sources/tiktok-ads.js';
 import { PinterestAds, pinterestAccessToken } from '../sources/pinterest-ads.js';
 import { CliError } from '../errors.js';
+import { clickhouseChecks } from '../clickhouse.js';
+import { settingValue } from '../config.js';
 export async function doctor() {
     const checks = [];
     if (!existsSync(configPath())) {
-        return { healthy: false, checks: [{ name: 'setup', ok: false, detail: 'Not set up.', next: 'cosmic init' }] };
+        // ClickHouse reads work from the environment alone, so they are still checked here.
+        return { healthy: false, checks: [{ name: 'setup', ok: false, detail: 'Not set up.', next: 'cosmic init' }, ...(await clickhouseChecks(settingValue('reconcile.freshness_days')))] };
     }
     const config = readConfig();
     checks.push({ name: 'setup', ok: true, detail: `Database: ${config.database.kind}` });
@@ -224,6 +227,8 @@ export async function doctor() {
             checks.push({ name: 'hubspot', ok: false, detail: e instanceof Error ? e.message : 'Token was refused.', next: 'cosmic connect hubspot --token-env NAME' });
         }
     }
+    // ClickHouse is optional: no line at all unless it is configured.
+    checks.push(...(await clickhouseChecks(settingValue('reconcile.freshness_days'))));
     let db;
     try {
         db = await openDb();

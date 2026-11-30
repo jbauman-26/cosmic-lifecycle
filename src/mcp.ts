@@ -22,6 +22,7 @@ import { assertPack, defaultDays } from './metrics.js'
 import { rollupMetric } from './rollup.js'
 import { workspaceName } from './paths.js'
 import { NOTES_RULE, readNotes, withNotes } from './notes.js'
+import { clickhouseColumns, clickhouseQuery, clickhouseRun, clickhouseSettings, clickhouseTables, type ClickhouseSettings, type Fetch } from './clickhouse.js'
 
 const text = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] })
 
@@ -43,6 +44,30 @@ export async function schemaInfo(db: Db) {
     out[t] = rows.map((r) => `${r.column_name} ${r.data_type}`)
   }
   return out
+}
+
+// The ClickHouse tools, as plain functions so they can be tested without a server. Settings are read on
+// every call, so a password changed in the environment is picked up.
+export const clickhouseTools = (fetchImpl?: Fetch, settings: () => ClickhouseSettings | null = clickhouseSettings) => {
+  const open = () => {
+    const s = settings()
+    if (!s) throw new CliError('ClickHouse is not connected.', 'cosmic connect clickhouse --url https://HOST:8443 --user NAME --password-env NAME', 'not_connected')
+    return { s, run: clickhouseRun(s, { fetch: fetchImpl }) }
+  }
+  return {
+    tables: async (database?: string) => {
+      const { s, run } = open()
+      return clickhouseTables(s, run, { database, maxDays: settingValue('reconcile.freshness_days') })
+    },
+    columns: async (table: string) => {
+      const { s, run } = open()
+      return clickhouseColumns(s, run, table)
+    },
+    query: async (sql: string) => {
+      const { s, run } = open()
+      return clickhouseQuery(s, run, sql, { cap: rowCap(), maxDays: settingValue('reconcile.freshness_days') })
+    },
+  }
 }
 
 // Read-only by construction: there is no sync, connect or segment tool here.
@@ -126,6 +151,19 @@ export function buildMcpServer(db: Db, notice?: string) {
     }
     return text(withNotes(r))
   })
+  // Listed only when ClickHouse is configured, so a workspace without it sees no extra tools.
+  let hasClickhouse = false
+  try {
+    hasClickhouse = clickhouseSettings() !== null
+  } catch {
+    hasClickhouse = true
+  }
+  if (hasClickhouse) {
+    const ch = clickhouseTools()
+    server.registerTool('clickhouse_tables', { description: 'List the databases and tables in the connected ClickHouse warehouse (loaded by a tool such as Fivetran), with row counts and when each was last loaded. Read trust.line first: stale tables are named there. Call this before clickhouse_query.', inputSchema: { database: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).optional().describe('only this database') }, annotations: { readOnlyHint: true, openWorldHint: true } }, async ({ database }) => text(await ch.tables(database)))
+    server.registerTool('clickhouse_columns', { description: 'The columns of one ClickHouse table, written DATABASE.TABLE. Personal columns are left out, and a query that names one is refused.', inputSchema: { table: z.string() }, annotations: { readOnlyHint: true, openWorldHint: true } }, async ({ table }) => text(await ch.columns(table)))
+    server.registerTool('clickhouse_query', { description: 'Run one read-only SELECT on the connected ClickHouse warehouse. Write tables as database.table. The answer names its host and tables in source and their freshness in trust: quote both with any number, and say so first when trust.status is stale. These numbers are not reconciled against any other source.', inputSchema: { sql: z.string() }, annotations: { readOnlyHint: true, openWorldHint: true } }, async ({ sql }) => text(withNotes(await ch.query(sql))))
+  }
   server.registerTool('metric_candidates', { description: 'Custom queries run more than once. Each is a candidate to become a verified metric.', annotations: readOnly }, async () => text(await metricCandidates(db)))
   server.registerTool('reconcile', { description: 'Prove the numbers agree across sources. Run this before quoting a number.', annotations: { openWorldHint: false } }, async () => text(await withWriteLock('mcp reconcile', () => reconcile(db))))
   server.registerTool('revenue_per_flow', { description: 'Rank flows by attributed revenue per recipient.', inputSchema: { days: z.number().int().min(1).max(365).optional().describe('window in days; defaults to metrics.default_days') }, annotations: readOnly }, async ({ days }) => text(await revenuePerFlow(db, days)))
