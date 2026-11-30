@@ -334,8 +334,8 @@ The hosted Pro and Agency features are being built now. Join the early access li
 Cosmic Cloud is the hosted copy of a store. Logging in is optional. With it, `--cloud` on a read command asks Cloud instead of the database on this machine.
 
 ```sh
-export COSMIC_CLOUD_TOKEN=...                     # from Cosmic Cloud, Settings, Mac app access. Never paste it into a chat
-cosmic login --token-env COSMIC_CLOUD_TOKEN    # signs in and shows a next step for this store
+cosmic login                                   # shows an address and a code, opens your browser; allow it there
+cosmic whoami                                  # who is signed in, and to which address
 cosmic cloud status                            # source health, a next command and the browser tutorial
 cosmic query "select * from fact_orders_daily limit 5" --cloud
 cosmic schema --cloud
@@ -348,7 +348,8 @@ cosmic skills delete my-skill
 cosmic logout
 ```
 
-- The token is never printed, logged or written to a file. Without a keychain, set `LIFECYCLE_CLOUD_TOKEN`. `LIFECYCLE_CLOUD_URL` sets the address. With no saved address and no `LIFECYCLE_CLOUD_URL` (after `logout`), `--cloud` stops with `not_logged_in` and sends nothing.
+- The token is never printed. It goes in the keychain, or, with no keychain (Linux, Windows), in `credentials.json` in the Cosmic folder, readable only by you. Agents: with no terminal or with `--format json`, `cosmic login` prints the address, code and next step as JSON; run `cosmic login --complete` once it is allowed.
+- CI and scripts: set `COSMIC_CLOUD_TOKEN` (from Cosmic Cloud, Settings, Mac app access; never paste it into a chat). It wins over a saved token and, alone, goes to the public address. `LIFECYCLE_CLOUD_URL` sets another address. `cosmic login --token-env COSMIC_CLOUD_TOKEN` still checks and saves one.
 - Cloud is being built route by route. A route it does not have yet fails with code `not_built` and a plain sentence. Run the command without `--cloud` meanwhile.
 - `skills push` sends nothing if a file looks like it holds a key. `skills sync` installs the store's own skills beside the kit skills.
 - `cosmic tools abort RUN` stops an Apify or fal job that is still going. Every tool run keeps the request it sent, and `cosmic tools get RUN` shows it.
