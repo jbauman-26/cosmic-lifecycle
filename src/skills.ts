@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { readIndex, type IndexEntry, type Registry } from './registry.js'
 import { VERSION } from './version.js'
 import { CliError } from './errors.js'
@@ -111,6 +111,15 @@ export function buildFiles(kits: IndexEntry[], target: Target): Record<string, s
 }
 
 type Managed = { managedBy: 'lifecycle-cli'; version: string; files: Record<string, string> }
+
+// Every file sync writes or removes must stay inside the skills folder, whatever a registry, Cloud or an
+// edited manifest names.
+function inside(root: string, rel: string) {
+  const r = resolve(root)
+  const p = resolve(r, rel)
+  if (!p.startsWith(r + sep)) throw new CliError(`${JSON.stringify(rel).slice(0, 80)} is outside the skills folder, so it was not touched.`, 'Check the kit registry you are using, then run cosmic skills sync again.', 'bad_path')
+  return p
+}
 
 function readManaged(dir: string): Managed {
   const p = join(dir, MANAGED)
@@ -232,7 +241,7 @@ export function syncSkills(reg: Registry, opts: { targets?: Target[]; dryRun?: b
     const next: Record<string, string> = {}
 
     for (const [rel, body] of Object.entries(files)) {
-      const p = join(dir, rel)
+      const p = inside(dir, rel)
       const want = sha(body)
       if (existsSync(p)) {
         const have = sha(readFileSync(p, 'utf8'))
@@ -263,7 +272,7 @@ export function syncSkills(reg: Registry, opts: { targets?: Target[]; dryRun?: b
         next[rel] = hash
         continue
       }
-      const p = join(dir, rel)
+      const p = inside(dir, rel)
       if (existsSync(p) && sha(readFileSync(p, 'utf8')) !== hash && !opts.force) {
         res.kept.push(rel)
         continue
@@ -308,7 +317,7 @@ export function uninstallSkills(targets: Target[] = ['claude', 'cursor']) {
     const removed: string[] = []
     const kept: string[] = []
     for (const [rel, hash] of Object.entries(managed.files)) {
-      const p = join(dir, rel)
+      const p = inside(dir, rel)
       if (!existsSync(p)) continue
       if (sha(readFileSync(p, 'utf8')) !== hash) {
         kept.push(rel)
@@ -324,8 +333,9 @@ export function uninstallSkills(targets: Target[] = ['claude', 'cursor']) {
 }
 
 function removeFile(root: string, rel: string) {
-  rmSync(join(root, rel), { force: true })
-  let d = dirname(join(root, rel))
+  const p = inside(root, rel)
+  rmSync(p, { force: true })
+  let d = dirname(p)
   while (d.startsWith(root) && d !== root && existsSync(d) && readdirSync(d).length === 0) {
     rmdirSync(d)
     d = dirname(d)

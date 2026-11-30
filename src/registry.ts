@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 import { z } from 'zod'
@@ -137,9 +137,17 @@ export function readManifest(kitDir: string): KitManifest {
   return KitManifest.parse(parse(readFileSync(p, 'utf8')))
 }
 
+// A kit name becomes a folder name in the skills folder and in `kits add`, so only plain slugs are used,
+// and a kit's path must stay inside the registry. An entry that breaks either is left out.
+export const KIT_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/
 export function readIndex(reg: Registry): IndexEntry[] {
   const raw = JSON.parse(readFileSync(join(reg.dir, 'index.json'), 'utf8'))
-  return (raw.kits ?? []) as IndexEntry[]
+  const root = resolve(reg.dir)
+  return ((raw.kits ?? []) as IndexEntry[]).filter((k) => {
+    if (typeof k?.name !== 'string' || !KIT_NAME.test(k.name) || typeof k.path !== 'string') return false
+    const p = resolve(root, k.path)
+    return p.startsWith(root + sep)
+  })
 }
 
 export function listKits(reg: Registry, type?: string) {
