@@ -89,6 +89,23 @@ describe('device sign-in', () => {
     expect(start.verificationUriComplete).toMatch(/\/device\?code=BCDF-GHJK$/)
   })
 
+  it('opens only addresses on the Cloud address itself, whatever the reply says', async () => {
+    const reply = (verification_uri: string, verification_uri_complete: string) => async () =>
+      new Response(JSON.stringify({ device_code: DEVICE, user_code: 'BCDF-GHJK', verification_uri, verification_uri_complete, expires_in: 600, interval: 5 }), { status: 200, headers: { 'content-type': 'application/json' } })
+    const base = 'https://cloud.cosmicai.tech'
+    for (const [uri, full] of [
+      ['http://evil.example/device', 'https://attacker.example/phish?c=ABCD'],
+      ['http://cloud.cosmicai.tech/device', 'javascript:alert(1)'],
+      ['file:///etc/passwd', 'https://cloud.cosmicai.tech.evil.example/device'],
+    ]) {
+      const s = await startDeviceLogin(base, { fetch: reply(uri!, full!) as typeof fetch })
+      expect(s.verificationUri).toBe(`${base}/device`)
+      expect(s.verificationUriComplete).toBe(`${base}/device`)
+    }
+    const ok = await startDeviceLogin(base, { fetch: reply(`${base}/device`, `${base}/device?code=BCDF-GHJK`) as typeof fetch })
+    expect(ok.verificationUriComplete).toBe(`${base}/device?code=BCDF-GHJK`)
+  })
+
   it('returns the token on approval', async () => {
     const { result, waits } = await run(['approved'])
     expect(await result).toEqual({ token: TOKEN, organization: 'Example Co', store: 'Main store', role: 'owner', email: 'owner@example.com' })

@@ -281,24 +281,26 @@ async function devicePost(url, path, body, fetchFn) {
         throw new CliError('Cosmic Cloud answered with a redirect, which this CLI does not follow.', 'Check the address, then run cosmic login again.', 'bad_url');
     return { status: res.status, body: parsed };
 }
-const webAddress = (raw) => {
+// The browser address must be on the Cloud address itself, so a reply cannot send the person somewhere else.
+const webAddress = (raw, base) => {
     try {
         const u = new URL(String(raw));
-        return u.protocol === 'https:' || u.protocol === 'http:' ? clean(u.href, 500) : null;
+        return u.origin === new URL(base).origin ? clean(u.href, 500) : null;
     }
     catch {
         return null;
     }
 };
 export async function startDeviceLogin(url, opts = {}) {
-    const r = await devicePost(normalizeCloudUrl(url), 'start', { device_name: 'Cosmic CLI' }, opts.fetch ?? fetch);
+    const base = normalizeCloudUrl(url);
+    const r = await devicePost(base, 'start', { device_name: 'Cosmic CLI' }, opts.fetch ?? fetch);
     if (r.status === 429)
         throw new CliError('Too many sign-in attempts from this network.', 'Wait an hour, then run cosmic login again.', 'rate_limited');
     const b = r.body ?? {};
-    const verificationUri = webAddress(b.verification_uri);
-    if (r.status !== 200 || typeof b.device_code !== 'string' || typeof b.user_code !== 'string' || !verificationUri)
+    const verificationUri = webAddress(b.verification_uri, base) ?? `${base}/device`;
+    if (r.status !== 200 || typeof b.device_code !== 'string' || typeof b.user_code !== 'string')
         throw new CliError('That address answered, but not like Cosmic Cloud sign-in.', 'Check the address, then run cosmic login again.', 'cloud_error');
-    return { deviceCode: b.device_code, userCode: clean(b.user_code, 20), verificationUri, verificationUriComplete: webAddress(b.verification_uri_complete) ?? verificationUri, expiresIn: Number(b.expires_in) > 0 ? Number(b.expires_in) : 600, interval: Number(b.interval) > 0 ? Number(b.interval) : 5 };
+    return { deviceCode: b.device_code, userCode: clean(b.user_code, 20), verificationUri, verificationUriComplete: webAddress(b.verification_uri_complete, base) ?? verificationUri, expiresIn: Number(b.expires_in) > 0 ? Number(b.expires_in) : 600, interval: Number(b.interval) > 0 ? Number(b.interval) : 5 };
 }
 // Asks until the person allows or denies it, or the code runs out. Waits the server's interval between
 // asks, and 5 seconds longer each time it is told to slow down.
