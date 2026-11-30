@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { CliError } from './errors.js';
 import { MIGRATIONS, SCRAMBLED_ID_COLUMNS } from './schema.js';
 import { settingValue } from './config.js';
-import { assertNoPersonalColumns, markCatalog } from './sql-guard.js';
+import { assertBalanced, assertNoPersonalColumns, markCatalog, tokenize } from './sql-guard.js';
 import { sourceOfSchema } from './warehouse-names.js';
 import { scrubRows } from './personal.js';
 // The default. cosmic config set query.row_cap changes it.
@@ -42,6 +42,7 @@ export async function assertNoPersonal(db, body) {
 export async function runQuery(db, sql, cap = rowCap()) {
     const body = assertReadOnlySql(sql);
     await assertNoPersonal(db, body);
+    assertBalanced(tokenize(body));
     let rows;
     try {
         rows = await db.readOnly(`SELECT * FROM (${body}) AS q LIMIT ${cap + 1}`);

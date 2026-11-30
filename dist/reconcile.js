@@ -222,8 +222,13 @@ export async function reconcile(db, t = tolerances(), ws = readWorkspace()) {
             await tx.query(`INSERT INTO meta_reconcile_result VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (check_name) DO UPDATE SET status = EXCLUDED.status, expected = EXCLUDED.expected, actual = EXCLUDED.actual, diff_pct = EXCLUDED.diff_pct, detail = EXCLUDED.detail, checked_at = EXCLUDED.checked_at`, [c.name, c.status, c.expected, c.actual, c.diffPct, c.detail, at]);
         }
     });
-    return { passed: !checks.some((c) => c.status === 'fail'), checks };
+    // Every check skipped means nothing was checked: never call that passed. `checked` counts the checks that ran.
+    const checked = checks.filter((c) => c.status !== 'skipped').length;
+    return { passed: checked > 0 && !checks.some((c) => c.status === 'fail'), checked, checks };
 }
+// Exit codes for `cosmic reconcile`: 0 passed, 1 a check failed, 3 nothing was checked (as `cosmic verdict` uses 3).
+export const RECONCILE_UNCHECKED_EXIT = 3;
+export const reconcileExit = (r) => (r.passed ? 0 : r.checked ? 1 : RECONCILE_UNCHECKED_EXIT);
 // Every report calls this, so a number can never appear without its status.
 // A Shopify workspace never writes a `reference` row, so its line reads exactly as before 0.14.0.
 // Every other workspace writes one, and its line names the source the numbers were checked against,

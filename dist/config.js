@@ -1,7 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { z } from 'zod';
-import { configPath } from './paths.js';
+import { configPath, ensureHome } from './paths.js';
 import { CliError } from './errors.js';
 const Config = z
     .object({
@@ -65,7 +64,7 @@ export function readRawConfig() {
     }
 }
 function writeRaw(data) {
-    mkdirSync(dirname(configPath()), { recursive: true, mode: 0o700 });
+    ensureHome();
     // Config holds no secrets, but it does name the store.
     writeFileSync(configPath(), JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
 }

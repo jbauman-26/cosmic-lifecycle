@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { readConfig, writeConfig } from './config.js';
-import { appHome } from './paths.js';
+import { appHome, ensureHome } from './paths.js';
 import { getSecret, getSourceSecret, setSourceSecret, deleteSourceSecret, sourceSecretEnv } from './secrets.js';
 import { CliError } from './errors.js';
 import { WAREHOUSE_CATALOG } from './warehouse-catalog.js';
@@ -56,6 +56,7 @@ export function addCustomSource(slug, specPath) {
     const resources = parsed.data.config.resources;
     if (!Array.isArray(resources) || !resources.length)
         throw new CliError('The spec config needs at least one resource.', 'cosmic docs warehouse', 'bad_value');
+    ensureHome();
     mkdirSync(customDir(), { recursive: true, mode: 0o700 });
     writeFileSync(join(customDir(), `${slug}.json`), JSON.stringify(parsed.data, null, 2) + '\n', { mode: 0o600 });
     return { added: slug, next: `cosmic warehouse connect ${slug}` };
@@ -124,7 +125,7 @@ function destination(config) {
             throw new CliError('No database URL saved.', 'Set LIFECYCLE_DATABASE_URL, or run cosmic init for the local database.', 'no_database');
         return { dest: { kind: 'postgres', url_env: 'LIFECYCLE_WAREHOUSE_URL' }, env: { LIFECYCLE_WAREHOUSE_URL: url } };
     }
-    mkdirSync(appHome(), { recursive: true, mode: 0o700 });
+    ensureHome();
     return { dest: { kind: 'duckdb', path: warehouseDuckPath() }, env: {} };
 }
 // Starts the Python runner in its own uv environment. The job goes in on stdin and
@@ -143,7 +144,8 @@ export function runRunner(job, env, opts = {}) {
     const args = ['run', '--quiet', '--no-project', '--python', PYTHON_VERSION, '--with', `dlt[postgres,duckdb]==${DLT_VERSION}`, 'python', runnerPath()];
     return new Promise((resolve, reject) => {
         // LOAD__DELETE_COMPLETED_JOBS: dlt otherwise keeps a copy of every loaded row in its working folder.
-        const child = spawn(uv, args, { env: { ...process.env, ...uvEnv(), ...env, RUNTIME__LOG_LEVEL: 'WARNING', LOAD__DELETE_COMPLETED_JOBS: 'true' }, stdio: ['pipe', 'pipe', opts.verbose ? 'inherit' : 'pipe'] });
+        // RUNTIME__DLTHUB_TELEMETRY: dlt sends anonymous usage events by default; Cosmic turns that off.
+        const child = spawn(uv, args, { env: { ...process.env, ...uvEnv(), ...env, RUNTIME__LOG_LEVEL: 'WARNING', LOAD__DELETE_COMPLETED_JOBS: 'true', RUNTIME__DLTHUB_TELEMETRY: 'false' }, stdio: ['pipe', 'pipe', opts.verbose ? 'inherit' : 'pipe'] });
         let out = '';
         let err = '';
         child.stdout?.on('data', (d) => (out += d));
@@ -155,7 +157,13 @@ export function runRunner(job, env, opts = {}) {
                 resolve(JSON.parse(last));
             }
             catch {
-                reject(new CliError(`The connector runner stopped without a result. ${err.trim().split('\n').slice(-3).join(' ')}`.trim(), 'cosmic warehouse sync --verbose', 'runner_failed'));
+                // A crash before the runner's own scrub can print a key, so remove every value passed in.
+                let clean = err;
+                for (const v of Object.values(env))
+                    if (v.length >= 4)
+                        clean = clean.split(v).join('[removed]');
+                const tail = clean.trim().split('\n').slice(-3).join(' ');
+                reject(new CliError(`The connector runner stopped without a result. ${tail}`.trim(), 'cosmic warehouse sync --verbose', 'runner_failed'));
             }
         });
         // A loader that dies before it reads the job breaks the pipe. Without a listener that error
@@ -185,6 +193,20 @@ export function explain(error) {
     if (/\b429\b/.test(error))
         return 'The API is rate limiting. Wait a few minutes, then sync again.';
     return error;
+}
+const URL_PARAM = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
+// The {param:NAME} settings a spec puts in its base_url or an endpoint path.
+export function urlParams(config, key, out = new Set()) {
+    if (Array.isArray(config))
+        for (const v of config)
+            urlParams(v, key, out);
+    else if (config && typeof config === 'object')
+        for (const [k, v] of Object.entries(config))
+            urlParams(v, k, out);
+    else if (typeof config === 'string' && (key === 'base_url' || key === 'path'))
+        for (const m of config.matchAll(/\{param:([A-Za-z0-9_]+)\}/g))
+            out.add(m[1]);
+    return out;
 }
 const KV = /^([A-Za-z0-9_]+)=(.+)$/;
 export async function connectSource(slug, opts) {
@@ -217,6 +239,13 @@ export async function connectSource(slug, opts) {
     const missingParams = source.params.filter((p) => !params[p.name]);
     if (missingParams.length) {
         throw new CliError(`${source.name} needs ${missingParams.map((p) => p.name).join(', ')}.`, `cosmic warehouse connect ${slug} ${missingParams.map((p) => `--set ${p.name}=${p.example}`).join(' ')}`, 'bad_value');
+    }
+    // A setting that lands in the API address must be one plain name, so it cannot send the key to another host.
+    // The runner checks the same rule and the final host again.
+    for (const name of urlParams(source.config)) {
+        if (params[name] !== undefined && !URL_PARAM.test(params[name])) {
+            throw new CliError(`${name} must be a plain name with only letters, numbers, dots, dashes and underscores, such as ${source.params.find((p) => p.name === name)?.example || 'acme'}.`, `cosmic warehouse show ${slug}`, 'bad_value');
+        }
     }
     const env = secretEnv(source, secrets);
     let check = null;
