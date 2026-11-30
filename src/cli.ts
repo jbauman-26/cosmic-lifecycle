@@ -43,7 +43,7 @@ import { startMcp } from './mcp.js'
 import { DEMO_TYPES, demoFor, runDemo, runTypeDemo, type DemoType } from './demo.js'
 import { deploy, deployLogs, deployPlan, deployRun, deployRunById, deployStatus, followRun, warehouseSecrets, writeProject } from './deploy.js'
 import { defaultOf, getSetting, listSettings, setSetting, unsetSetting, type SettingKey } from './config.js'
-import { deleteSecret, secretStatus, setSecret, useKeychain, SECRET_NAMES, type SecretName } from './secrets.js'
+import { credentialsPath, deleteSecret, readJson, saveJson, secretStatus, setSecret, useKeychain, SECRET_NAMES, type SecretName } from './secrets.js'
 import { buildDashboard, dashboardHtml } from './dashboard.js'
 import { SECRET_FOR, checklistLines, loadChecklist } from './checklist.js'
 import { checkForUpdate, UPDATE_HINT } from './update.js'
@@ -51,7 +51,7 @@ import { tryWriteLock, withWriteLock } from './lock.js'
 import { trustLine, reconcileExit } from './reconcile.js'
 import { defaultDays, metricCandidates } from './metrics.js'
 import { recordCustomQuery } from './query.js'
-import { basename, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { addNote, notesFor, NOTES_RULE, readNotes, removeNote } from './notes.js'
 import { checkSettings, lastLoaded, loadCharges, loadOrders, pipelineQuery, type PipelineSettings, type PipelineSource, type PipelineTool } from './pipeline.js'
 import { syncFromPipeline } from './pipeline-sync.js'
@@ -72,7 +72,7 @@ import { READINESS_LEGEND } from './warehouse-catalog.js'
 import { randomUUID } from 'node:crypto'
 import { NATIVE, chooseSources, disconnectNative, isNative, parseOnly } from './native.js'
 import { cloudNextSteps } from './cloud-start.js'
-import { CLOUD_TOKEN_ENV, CLOUD_URL_ENV, WAITLIST_URL, CloudClient, clean, cloudTokenSource, cloudUrl, isNotBuilt, loggedIn, verifiedCloudWorkspace } from './cloud.js'
+import { CLOUD_TOKEN_ENV, CLOUD_URL_ENV, WAITLIST_URL, CloudClient, clean, cloudTokenSource, cloudUrl, isNotBuilt, loggedIn, normalizeCloudUrl, startDeviceLogin, verifiedCloudWorkspace, waitForDeviceLogin, type DeviceApproved } from './cloud.js'
 import { assertReadOnlySql } from './query.js'
 import { clickhouseColumns, clickhouseQuery, clickhouseRun, clickhouseTables, requireClickhouse } from './clickhouse.js'
 import { readCosts, setCost, setProductCosts, writeCosts, costsPath, COST_KEYS } from './costs.js'
@@ -81,8 +81,8 @@ import { fetchCostOrders } from './sources/shopify-costs.js'
 import { rollupMetric } from './rollup.js'
 import { assertReference, assertType, isWorkspaceType, readWorkspace, REFERENCE_NAME, TYPES, WORKSPACE_TYPES, noun, type WorkspaceType } from './workspace.js'
 import { pickType } from './commands/init.js'
-import { configPath, workspaceName, workspacesDir } from './paths.js'
-import { existsSync, readdirSync } from 'node:fs'
+import { configPath, ensureHome, workspaceName, workspacesDir } from './paths.js'
+import { existsSync, readdirSync, unlinkSync } from 'node:fs'
 
 // 0.18.0: `cosmic` is the short name; `lifecycle` and `cosmic-lifecycle` keep working. Help shows the name you typed.
 // 0.21.0: help says cosmic, unless the person typed lifecycle.
@@ -157,41 +157,93 @@ const migrateIfFree = async (db: Db, name: string) => {
 const CLOUD_FLAG = 'ask Cosmic Cloud instead of this machine. Needs cosmic login'
 const clock = (iso?: string | null) => (iso ? iso.slice(0, 16).replace('T', ' ') : 'never')
 
-// Cosmic Cloud: sign in with a workspace token, then --cloud on a read command asks Cloud.
-program.command('login').description('(beta) Sign this machine in to Cosmic Cloud with a workspace token. Cloud accounts are by invitation for now. The token is read from an environment variable and is never printed')
+// Cosmic Cloud: sign in in the browser (or with a token for CI), then --cloud on a read command asks Cloud.
+// Saves the token (keychain, or a 0600 file where there is none) and the address, after Cloud accepts it.
+async function finishLogin(url: string, token: string, who: DeviceApproved | null = null) {
+  const v = await verifiedCloudWorkspace(url, token)
+  setSecret('cloud-token', token)
+  setSetting('cloud.url', v.url)
+  const tokenStorage = useKeychain() ? 'keychain' : 'file'
+  const note = tokenStorage === 'file' ? `There is no keychain here, so the token is saved in ${credentialsPath()}, readable only by you.` : 'The token is in the keychain.'
+  emit(format(), { loggedIn: true, url: v.url, store: v.store, email: who?.email ?? null, role: who?.role ?? null, connections: v.connections.length, tokenStorage, tokenFile: tokenStorage === 'file' ? credentialsPath() : null, note }, () => [`Logged in to Cosmic Cloud${who?.email ? ` as ${who.email}` : ''}. Store: ${v.store.name}`, `Address: ${v.url}`, note, '', ...cloudNextSteps(v.url, v.store.id, v.connections)].join('\n'))
+}
+// A browser can open here: a desktop session, not an SSH login.
+const canOpenBrowser = () => !process.env.SSH_CONNECTION && !process.env.SSH_TTY && (process.platform === 'darwin' || process.platform === 'win32' || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY))
+const deviceFile = () => join(ensureHome(), 'device-login.json')
+
+program.command('login').description('(beta) Sign this machine in to Cosmic Cloud in your browser. Cloud accounts are by invitation for now. The token is never printed')
   .option('--url <cloud url>', `Cosmic Cloud address. Default: ${CLOUD_URL_ENV}, then the saved address, then the public one`)
-  .option('--token-env <VAR>', 'environment variable holding the token from Cosmic Cloud, Settings, Mac app access')
+  .option('--token-env <VAR>', 'for CI and scripts: environment variable holding a token from Cosmic Cloud, Settings, Mac app access')
+  .option('--no-browser', 'show the address and code without opening a browser')
+  .option('--complete', 'finish a sign-in started with --format json or with no terminal')
   .action(run(async (opts) => {
-    if (!opts.tokenEnv) throw new CliError(`Cosmic Cloud is in beta, and accounts are by invitation for now. Everything else in Cosmic CLI works without signing in.`, `Join the waitlist: ${WAITLIST_URL}. Already have a token? export COSMIC_CLOUD_TOKEN=..., then cosmic login --token-env COSMIC_CLOUD_TOKEN`, 'missing_secret')
-    const token = process.env[opts.tokenEnv]
-    if (!token) throw new CliError(`${opts.tokenEnv} is empty.`, `export ${opts.tokenEnv}=..., then run cosmic login again. Never paste the token into a chat.`, 'missing_secret')
-    const v = await verifiedCloudWorkspace(opts.url ?? cloudUrl().url, token)
-    let tokenStorage: 'keychain' | 'environment' = 'keychain'
-    try {
-      setSecret('cloud-token', token)
-    } catch (e) {
-      if (!(e instanceof CliError && e.code === 'no_keychain')) throw e
-      tokenStorage = 'environment'
+    const url = opts.url ? normalizeCloudUrl(opts.url) : cloudUrl().url
+    if (opts.tokenEnv) {
+      const token = process.env[opts.tokenEnv]
+      if (!token) throw new CliError(`${opts.tokenEnv} is empty.`, `export ${opts.tokenEnv}=..., then run cosmic login again. Never paste the token into a chat.`, 'missing_secret')
+      return finishLogin(url, token)
     }
-    setSetting('cloud.url', v.url)
-    const note = tokenStorage === 'environment' ? `There is no keychain here, so the token was not saved: keep it in ${CLOUD_TOKEN_ENV}.` : null
-    emit(format(), { loggedIn: true, url: v.url, store: v.store, connections: v.connections.length, tokenStorage, tokenEnv: tokenStorage === 'environment' ? CLOUD_TOKEN_ENV : null, note }, () => [`Logged in to Cosmic Cloud. Store: ${v.store.name}`, `Address: ${v.url}`, note ?? 'The token is in the keychain.', '', ...cloudNextSteps(v.url, v.store.id, v.connections)].join('\n'))
+    if (opts.complete) {
+      const p = readJson(deviceFile())
+      if (!p.deviceCode || !p.url) throw new CliError('No sign-in is waiting on this machine.', 'cosmic login', 'not_started')
+      let who: DeviceApproved
+      try {
+        who = await waitForDeviceLogin(p.url, { deviceCode: p.deviceCode, interval: Number(p.interval) || 5, expiresAt: Number(p.expiresAt) || 0 })
+      } catch (e) {
+        if (e instanceof CliError && (e.code === 'login_denied' || e.code === 'login_expired')) unlinkSync(deviceFile())
+        throw e
+      }
+      unlinkSync(deviceFile())
+      return finishLogin(p.url, who.token, who)
+    }
+    const d = await startDeviceLogin(url)
+    const expiresAt = Date.now() + d.expiresIn * 1000
+    const minutes = Math.round(d.expiresIn / 60)
+    // No person at a terminal (an agent, a script): say where to approve and stop. --complete collects the token.
+    if (format() === 'json' || !process.stdin.isTTY) {
+      saveJson(deviceFile(), 'url', url)
+      saveJson(deviceFile(), 'deviceCode', d.deviceCode)
+      saveJson(deviceFile(), 'interval', String(d.interval))
+      saveJson(deviceFile(), 'expiresAt', String(expiresAt))
+      const next = 'cosmic login --complete'
+      emit(format(), { loggedIn: false, waiting: true, verificationUri: d.verificationUri, verificationUriComplete: d.verificationUriComplete, userCode: d.userCode, expiresIn: d.expiresIn, next, nextStep: `Open ${d.verificationUri} in a browser, check the code ${d.userCode} matches, and allow it within ${minutes} minutes. Then run: ${next}` }, () => [`Open this address in a browser: ${d.verificationUri}`, `Check the code matches: ${d.userCode}`, `Allow it within ${minutes} minutes, then run: ${next}`].join('\n'))
+      return
+    }
+    const opened = opts.browser !== false && canOpenBrowser() && openUrl(d.verificationUriComplete)
+    console.log([`${opened ? 'Your browser should open. If it does not, open' : 'Open'} this address: ${d.verificationUri}`, `Check the code matches: ${d.userCode}`, 'Only allow it if you started this sign-in yourself.', `No account yet? Cosmic Cloud is by invitation for now: ${WAITLIST_URL}`, `Waiting for you to allow it (up to ${minutes} minutes)...`].join('\n'))
+    const who = await waitForDeviceLogin(url, { deviceCode: d.deviceCode, interval: d.interval, expiresAt })
+    await finishLogin(url, who.token, who)
   }))
 
 program.command('logout').description('(beta) Forget the Cosmic Cloud token and address on this machine').action(run(async () => {
+  // Removes the copy on this machine only. Revoking it on Cosmic Cloud needs a Cloud route that does not exist yet.
   const removed = deleteSecret('cloud-token').removed
   let urlRemoved = false
   if (getSetting('cloud.url') !== undefined) {
     unsetSetting('cloud.url')
     urlRemoved = true
   }
-  // A token left in the environment only works with an address the owner set in the environment too.
-  const envStill = Boolean(process.env[CLOUD_TOKEN_ENV]) && Boolean(process.env[CLOUD_URL_ENV])
-  const note = envStill ? `${CLOUD_TOKEN_ENV} and ${CLOUD_URL_ENV} are still set in this environment, so --cloud commands still work until you unset them.` : process.env[CLOUD_TOKEN_ENV] ? `${CLOUD_TOKEN_ENV} is still set. Without a saved address it is not sent anywhere, but unset it if you are done with it.` : null
+  const envVar = process.env.COSMIC_CLOUD_TOKEN ? 'COSMIC_CLOUD_TOKEN' : process.env[CLOUD_TOKEN_ENV] ? CLOUD_TOKEN_ENV : null
+  const note = envVar ? `${envVar} is still set in this environment, so --cloud commands still use it until you unset it.` : null
   // FU-10: say so plainly when there was nothing to forget, instead of "Logged out".
   const wasLoggedIn = removed || urlRemoved
-  const head = envStill ? 'The saved token and address were removed.' : wasLoggedIn ? 'Logged out of Cosmic Cloud.' : 'This machine was not logged in to Cosmic Cloud. Nothing to remove.'
-  emit(format(), { loggedOut: !envStill, wasLoggedIn, tokenRemoved: removed, urlRemoved, note }, () => [head, note, wasLoggedIn ? 'To stop the token working everywhere, revoke it in Cosmic Cloud under Settings.' : null].filter(Boolean).join('\n'))
+  const head = envVar ? 'The saved token and address were removed.' : wasLoggedIn ? 'Logged out of Cosmic Cloud.' : 'This machine was not logged in to Cosmic Cloud. Nothing to remove.'
+  emit(format(), { loggedOut: !envVar, wasLoggedIn, tokenRemoved: removed, urlRemoved, note }, () => [head, note, wasLoggedIn ? 'To stop the token working everywhere, revoke it in Cosmic Cloud under Settings.' : null].filter(Boolean).join('\n'))
+}))
+
+program.command('whoami').description('(beta) Who this machine is signed in to Cosmic Cloud as, and at which address. Never shows the token').action(run(async () => {
+  if (!loggedIn()) throw new CliError('Not signed in to Cosmic Cloud.', 'cosmic login', 'not_logged_in')
+  const client = new CloudClient()
+  let me: Awaited<ReturnType<CloudClient['me']>>
+  try {
+    me = await client.me()
+  } catch (e) {
+    if (!isNotBuilt(e)) throw e
+    me = { store: (await client.store()).store }
+  }
+  const str = (x: unknown, max = 120) => (typeof x === 'string' && x ? clean(x, max) : null)
+  const r = { signedIn: true, url: client.url, tokenSource: cloudTokenSource(), email: str(me.person?.email, 200), name: str(me.person?.name), organization: str(me.organization?.name), store: me.store ? { id: str(me.store.id, 80), name: str(me.store.name) } : null, role: str(me.role_label ?? me.role, 40) }
+  emit(format(), r, () => [`Signed in to Cosmic Cloud${r.email ? ` as ${r.email}` : ''}${r.role ? ` (${r.role})` : ''}.`, r.store?.name ? `Store: ${r.store.name}${r.organization && r.organization !== r.store.name ? `, ${r.organization}` : ''}` : null, `Address: ${r.url}`].filter(Boolean).join('\n'))
 }))
 
 const cloud = program.command('cloud').description('(beta) Cosmic Cloud: the hosted copy of this workspace. By invitation for now')
@@ -208,9 +260,9 @@ cloud.command('status').description('Whether this machine is logged in to Cosmic
   const { url, source: urlSource } = cloudUrl()
   const tokenSource = cloudTokenSource()
   // A token with no address the owner chose is not logged in: it would not be sent anywhere.
-  if (tokenSource === 'missing' || urlSource === 'default') {
-    const note = tokenSource === 'missing' ? null : `A token is set, but no Cloud address is saved, so it is not used. Run cosmic login again, or set ${CLOUD_URL_ENV}.`
-    emit(format(), { loggedIn: false, url, urlSource, tokenSource, note }, () => [`Not logged in to Cosmic Cloud.`, note, `Next: cosmic login --token-env YOUR_VAR`].filter(Boolean).join('\n'))
+  if (!loggedIn()) {
+    const note = tokenSource === 'missing' ? null : `A token is saved, but no Cloud address is saved, so it is not used. Run cosmic login again, or set ${CLOUD_URL_ENV}.`
+    emit(format(), { loggedIn: false, url, urlSource, tokenSource, note }, () => [`Not logged in to Cosmic Cloud.`, note, `Next: cosmic login`].filter(Boolean).join('\n'))
     return
   }
   try {
@@ -218,7 +270,7 @@ cloud.command('status').description('Whether this machine is logged in to Cosmic
     const connections = (r.connections ?? []).map((c) => ({ source: c.source_id, name: clean(String(c.source_name ?? c.source_id), 80), status: c.status ?? null, statusCode: c.status_code ?? null, lastSuccessAt: c.last_success_at ?? null, freshness: c.freshness ?? null, nextSyncAt: c.next_sync_at ?? null }))
     emit(format(), { loggedIn: true, reachable: true, url, urlSource, tokenSource, store: { id: r.store.id, name: clean(String(r.store.name), 120) }, contractVersion: r.contract_version ?? null, connections }, () => [
       `Logged in to Cosmic Cloud. Store: ${clean(String(r.store.name), 120)}`,
-      `Address: ${url} (${urlSource === 'env' ? CLOUD_URL_ENV : urlSource === 'config' ? 'saved by login' : 'the default'}). Token: from the ${tokenSource === 'env' ? 'environment' : 'keychain'}.`,
+      `Address: ${url} (${urlSource === 'env' ? CLOUD_URL_ENV : urlSource === 'config' ? 'saved by login' : 'the default'}). Token: from the ${tokenSource === 'env' ? 'environment' : tokenSource === 'file' ? 'credentials file' : 'keychain'}.`,
       ...connections.map((c) => `${String(c.status ?? 'unknown').padEnd(10)} ${c.name}, last good sync ${clock(c.lastSuccessAt)}${c.statusCode ? ` (${c.statusCode})` : ''}`),
       '', ...cloudNextSteps(url, r.store.id, r.connections ?? []),
     ].join('\n'))

@@ -12,7 +12,7 @@ import { WAITLIST_URL } from '../src/cloud.js'
 const cosmic = (home: string, args: string[], cwd = process.cwd()) => {
   const r = spawnSync(process.execPath, [join(process.cwd(), 'dist/cli.js'), ...args], {
     cwd,
-    env: { ...process.env, LIFECYCLE_HOME: home, LIFECYCLE_NO_KEYCHAIN: '1', LIFECYCLE_NO_UPDATE_CHECK: '1', LIFECYCLE_WORKSPACE: '', LIFECYCLE_CLOUD_TOKEN: '', LIFECYCLE_CLOUD_URL: '' },
+    env: { ...process.env, LIFECYCLE_HOME: home, LIFECYCLE_NO_KEYCHAIN: '1', LIFECYCLE_NO_UPDATE_CHECK: '1', LIFECYCLE_WORKSPACE: '', LIFECYCLE_CLOUD_TOKEN: '', COSMIC_CLOUD_TOKEN: '', LIFECYCLE_CLOUD_URL: '' },
     encoding: 'utf8',
     input: '',
   })

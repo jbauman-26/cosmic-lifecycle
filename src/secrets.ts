@@ -4,7 +4,7 @@ import { dirname, join, basename } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { CliError } from './errors.js'
 
-import { workspaceName } from './paths.js'
+import { appHome, ensureHome, workspaceName } from './paths.js'
 
 // One keychain service per named workspace, so two agency clients never share a key.
 // The default workspace keeps the service every release before 0.14.0 used.
@@ -59,6 +59,11 @@ export const useKeychain = () => process.platform === 'darwin' && !process.env.L
 // `security -i` reads the command from stdin, so the secret never appears in
 // the process list the way a -w argument would.
 export function setSecret(name: SecretName, value: string) {
+  if (!useKeychain() && FILE_OK.has(name)) {
+    ensureHome()
+    saveJson(credentialsPath(), name, value)
+    return
+  }
   if (!useKeychain()) {
     throw new CliError(`No keychain here. Set ${ENV[name]} in the environment instead.`, `export ${ENV[name]}=...`, 'no_keychain')
   }
@@ -81,7 +86,7 @@ export function keepRotated(name: SecretName, value: string | null | undefined, 
   if (!value || value === previous) return false
   const file = process.env.LIFECYCLE_ROTATED_FILE
   if (file && !useKeychain()) return writeRotated(file, name, value)
-  if (process.env[ENV[name]]) return false
+  if (fromEnv(name)) return false
   try {
     save(name, value)
     return true
@@ -91,37 +96,69 @@ export function keepRotated(name: SecretName, value: string | null | undefined, 
 }
 
 function writeRotated(file: string, name: SecretName, value: string): boolean {
-  const tmp = join(dirname(file), `.${basename(file)}.${randomUUID()}.tmp`)
   try {
-    let kept: Record<string, string> = {}
-    if (existsSync(file)) {
-      try {
-        const old = JSON.parse(readFileSync(file, 'utf8')) as unknown
-        if (old && typeof old === 'object' && !Array.isArray(old)) kept = old as Record<string, string>
-      } catch {
-        // An unreadable file is replaced. The new value matters more than what could not be read.
-      }
-    }
-    kept[name] = value
-    writeFileSync(tmp, JSON.stringify(kept, null, 2) + '\n', { mode: 0o600, flag: 'wx' })
-    chmodSync(tmp, 0o600)
-    renameSync(tmp, file)
+    saveJson(file, name, value)
     return true
   } catch {
-    try {
-      unlinkSync(tmp)
-    } catch {
-      // Nothing was left behind.
-    }
     process.stderr.write(`Could not write the new ${name} to LIFECYCLE_ROTATED_FILE. Sign in again before the next sync.\n`)
     return false
   }
 }
 
+export function readJson(file: string): Record<string, string> {
+  if (!existsSync(file)) return {}
+  try {
+    const old = JSON.parse(readFileSync(file, 'utf8')) as unknown
+    if (old && typeof old === 'object' && !Array.isArray(old)) return old as Record<string, string>
+  } catch {
+    // An unreadable file is replaced. The new value matters more than what could not be read.
+  }
+  return {}
+}
+
+// Merges one value into a JSON file (null removes it), mode 0600, through a temporary file and a rename.
+// The file is removed when nothing is left in it. Throws when it cannot be written.
+export function saveJson(file: string, name: string, value: string | null) {
+  const kept = readJson(file)
+  if (value === null) delete kept[name]
+  else kept[name] = value
+  if (!Object.keys(kept).length) {
+    if (existsSync(file)) unlinkSync(file)
+    return
+  }
+  const tmp = join(dirname(file), `.${basename(file)}.${randomUUID()}.tmp`)
+  try {
+    writeFileSync(tmp, JSON.stringify(kept, null, 2) + '\n', { mode: 0o600, flag: 'wx' })
+    chmodSync(tmp, 0o600)
+    renameSync(tmp, file)
+  } catch (e) {
+    try {
+      unlinkSync(tmp)
+    } catch {
+      // Nothing was left behind.
+    }
+    throw e
+  }
+}
+
+// With no keychain (Linux, Windows, a container), the Cosmic Cloud token is kept in this file instead,
+// in the workspace folder (0700), readable only by this user. Other keys still go in the environment.
+const FILE_OK = new Set<SecretName>(['cloud-token'])
+export const credentialsPath = () => join(appHome(), 'credentials.json')
+const fromFile = (name: SecretName) => (FILE_OK.has(name) && !useKeychain() ? readJson(credentialsPath())[name] || undefined : undefined)
+// COSMIC_CLOUD_TOKEN is the name the docs use; LIFECYCLE_CLOUD_TOKEN still works. Either wins over a stored token.
+export const COSMIC_CLOUD_TOKEN_ENV = 'COSMIC_CLOUD_TOKEN'
+const fromEnv = (name: SecretName) => (name === 'cloud-token' ? process.env[COSMIC_CLOUD_TOKEN_ENV] || process.env[ENV[name]] : process.env[ENV[name]]) || undefined
+
 export const SECRET_NAMES = Object.keys(ENV) as SecretName[]
 export const envName = (name: SecretName) => ENV[name]
 
 export function deleteSecret(name: SecretName) {
+  if (!useKeychain() && FILE_OK.has(name)) {
+    const had = Boolean(fromFile(name))
+    if (had) saveJson(credentialsPath(), name, null)
+    return { name, removed: had, note: had ? `Removed from ${credentialsPath()}.` : 'It was not saved on this machine.' }
+  }
   if (!useKeychain()) return { name, removed: false, note: `No keychain here. Unset ${ENV[name]} in your environment.` }
   const res = spawnSync('security', ['delete-generic-password', '-s', service(), '-a', name], { encoding: 'utf8' })
   return { name, removed: res.status === 0, note: res.status === 0 ? 'Removed from the keychain.' : 'It was not in the keychain.' }
@@ -130,16 +167,17 @@ export function deleteSecret(name: SecretName) {
 // Where each secret comes from. Never returns a value.
 export function secretStatus() {
   return SECRET_NAMES.map((name) => {
-    const fromEnv = Boolean(process.env[ENV[name]])
-    const inKeychain = !fromEnv && useKeychain() && spawnSync('security', ['find-generic-password', '-s', service(), '-a', name], { encoding: 'utf8' }).status === 0
-    return { name, env: ENV[name], source: fromEnv ? ('env' as const) : inKeychain ? ('keychain' as const) : ('missing' as const) }
+    const env = Boolean(fromEnv(name))
+    const inKeychain = !env && useKeychain() && spawnSync('security', ['find-generic-password', '-s', service(), '-a', name], { encoding: 'utf8' }).status === 0
+    const inFile = !env && !inKeychain && Boolean(fromFile(name))
+    return { name, env: ENV[name], source: env ? ('env' as const) : inKeychain ? ('keychain' as const) : inFile ? ('file' as const) : ('missing' as const) }
   })
 }
 
 export function getSecret(name: SecretName): string | undefined {
-  const fromEnv = process.env[ENV[name]]
-  if (fromEnv) return fromEnv
-  if (!useKeychain()) return undefined
+  const env = fromEnv(name)
+  if (env) return env
+  if (!useKeychain()) return fromFile(name)
   const res = spawnSync('security', ['find-generic-password', '-s', service(), '-a', name, '-w'], { encoding: 'utf8' })
   return res.status === 0 ? res.stdout.trim() : undefined
 }
