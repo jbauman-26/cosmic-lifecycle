@@ -64,6 +64,7 @@ customer records, and has no account or server of ours in the path.
 ## Only after that, if the user asks
 
 - Agent access in Claude Code: `claude mcp add lifecycle -- cosmic mcp`
+  Several agents can each run `cosmic mcp` on one machine: on the local database they take turns, each holding it only while answering. A call made while a sync runs waits up to 10 seconds, then answers `busy`.
 - Slash commands: `cosmic skills sync`
 - Runbooks: `cosmic kits list`, then `cosmic kits add NAME`
 - A daily sync from their own GitHub: `cosmic deploy --repo OWNER/NAME`, then `cosmic jobs list`

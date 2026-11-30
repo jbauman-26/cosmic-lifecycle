@@ -233,7 +233,9 @@ export async function doctor(): Promise<{ healthy: boolean; checks: Check[] }> {
       })
     }
   } catch (e) {
-    checks.push({ name: 'database', ok: false, detail: e instanceof Error ? e.message : String(e), next: 'cosmic init' })
+    // busy and store_damaged carry their own next step; anything else means not set up.
+    const next = e instanceof CliError && (e.code === 'busy' || e.code === 'store_damaged') ? e.next : 'cosmic init'
+    checks.push({ name: 'database', ok: false, detail: e instanceof Error ? e.message : String(e), next })
   } finally {
     await db?.close()
   }

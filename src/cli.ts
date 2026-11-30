@@ -4,7 +4,7 @@ import { emit, emitError, type Format } from './output.js'
 import { init } from './commands/init.js'
 import { connectClickhouse, connectGa4, connectGoogleAds, connectHubspot, connectKlaviyo, connectLinkedinAds, connectMerchantCenter, connectMeta, connectMicrosoftAds, connectPinterestAds, connectRedditAds, connectShopify, connectSnapchatAds, connectStripe, connectTiktokAds } from './commands/connect.js'
 import { doctor } from './commands/doctor.js'
-import { openDb, migrate, type Db } from './db.js'
+import { idleDb, openDb, migrate, type Db } from './db.js'
 import { readConfig, settingValue, writeConfig, removePipelineSchema, removeConfigSection } from './config.js'
 import { getSecret, getSourceSecret, keepRotated } from './secrets.js'
 import { CliError } from './errors.js'
@@ -1530,7 +1530,8 @@ program.command('exec').argument('<command...>').description('Run a command with
 
 // Serve: the dashboard and a JSON API on 127.0.0.1, read-only.
 program.command('serve').description('Serve the dashboard and a read-only JSON API on this machine').option('--port <n>', 'port', '4173').action(run(async (opts) => {
-  const db = await openDb()
+  // Holds the store only while answering a request, so syncs and agents still get their turn.
+  const db = idleDb()
   const s = await serve(db, Number(opts.port))
   emit(format(), { url: s.url, routes: ROUTES }, () => `Serving ${s.url}  (read-only, this machine only)\nRoutes: ${ROUTES.join(', ')}\nStop with Ctrl+C.`)
   const stop = async () => {

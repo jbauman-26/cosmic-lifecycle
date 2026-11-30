@@ -214,6 +214,7 @@ customer records, and has no account or server of ours in the path.
 ## Only after that, if the user asks
 
 - Agent access in Claude Code: \`claude mcp add lifecycle -- cosmic mcp\`
+  Several agents can each run \`cosmic mcp\` on one machine: on the local database they take turns, each holding it only while answering. A call made while a sync runs waits up to 10 seconds, then answers \`busy\`.
 - Slash commands: \`cosmic skills sync\`
 - Runbooks: \`cosmic kits list\`, then \`cosmic kits add NAME\`
 - A daily sync from their own GitHub: \`cosmic deploy --repo OWNER/NAME\`, then \`cosmic jobs list\`
@@ -735,14 +736,13 @@ No keychain, such as on Linux, in CI, or when an app passes keys per call:
   by secret name, mode 0600. Store each value in its LIFECYCLE_* variable before
   the next run. Values are never printed.
 
-"Another lifecycle command is writing to this store" (code busy):
-  Two commands never write one local database at once. sync, connect, init,
-  reconcile, disconnect, metrics save and the warehouse writes take a lock file,
-  write.lock in the home folder. A second one waits 10 seconds
-  (LIFECYCLE_LOCK_WAIT_MS), then fails with code busy. Reads are not blocked.
-  A read that would first bring an older database up to date (report, audit,
-  logs, metrics candidates, segments propose) skips that step while a writer
-  holds the store, and never writes beside it.
+"Another lifecycle command has this store open" (code busy):
+  Two processes never have one local database open at once, reads included:
+  each would run its own Postgres on the same files and damage them. Every
+  command that opens the local database takes a lock file, write.lock in the
+  home folder. A second one waits 10 seconds (LIFECYCLE_LOCK_WAIT_MS), then
+  fails with code busy. cosmic mcp and cosmic serve hold the store only while
+  answering, so several agents and the CLI take turns.
   Cosmic Cloud answers busy the same way when a change to the store is running
   there. The CLI passes on how many seconds Cloud said to wait.
   sync --cloud takes no lock here: it does not touch this machine's database.
@@ -843,7 +843,8 @@ Error codes (the "code" field with --format json, and in cosmic logs):
   scope_denied     Shopify refused a field or scope. Add the scope it names to the app, then connect again.
   not_connected    sync --only or disconnect named a source that is not connected.
   unknown_source   Not one of shopify, klaviyo, ga4, stripe, meta.
-  busy             Another lifecycle command is writing to this store, or Cosmic Cloud is changing it. Wait, then run it again.
+  busy             Another lifecycle command has this store open, or Cosmic Cloud is changing it. Wait, then run it again.
+  store_damaged    The local database will not open. Move its pgdata folder aside and keep it, then run cosmic init and cosmic sync.
   missing_uv       Warehouse sources need uv. Update the app, install uv, or set LIFECYCLE_UV_PATH.
   loader_failed    A warehouse source's loader stopped before it finished. Run cosmic warehouse sync SLUG --verbose to see why.
   personal_column  The SQL could return a column marked personal. Run cosmic schema --format json, leave those columns out, and name the rest one by one.
