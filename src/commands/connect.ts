@@ -4,7 +4,7 @@ import { CliError } from '../errors.js'
 import { clickhouseRun, clickhouseTables, clickhouseUrl } from '../clickhouse.js'
 import { settingValue } from '../config.js'
 import { Klaviyo } from '../sources/klaviyo.js'
-import { shopifyToken } from '../sources/shopify.js'
+import { assertShopifyStore, shopifyToken } from '../sources/shopify.js'
 import { ga4AccessToken, fetchGa4Daily } from '../sources/ga4.js'
 import { Stripe, isRestrictedKey, stripeMode } from '../sources/stripe.js'
 import { MetaAds, normalizeAccountId } from '../sources/meta.js'
@@ -61,12 +61,13 @@ export async function connectKlaviyo(opts: { keyEnv?: string }) {
 
 export async function connectShopify(opts: { store?: string; clientId?: string; secretEnv?: string }) {
   if (!opts.store || !opts.clientId) throw new CliError('Store and client ID are required.', 'cosmic connect shopify --store NAME.myshopify.com --client-id ID --secret-env NAME')
+  const store = assertShopifyStore(opts.store.trim().toLowerCase())
   const secret = opts.secretEnv ? fromEnv(opts.secretEnv) : getSecret('shopify-client-secret')
   if (!secret) throw new CliError('No Shopify client secret given.', 'cosmic connect shopify --secret-env NAME', 'missing_secret')
-  await shopifyToken(opts.store, opts.clientId, secret)
+  await shopifyToken(store, opts.clientId, secret)
   const kept = opts.secretEnv ? keepKeys([['shopify-client-secret', secret]]) : NO_KEYS
-  writeConfig({ ...readConfig(), shopify: { store: opts.store, clientId: opts.clientId } })
-  return { connected: true, store: opts.store, ...kept }
+  writeConfig({ ...readConfig(), shopify: { store, clientId: opts.clientId } })
+  return { connected: true, store, ...kept }
 }
 
 export async function connectGa4(opts: { property?: string; clientId?: string; secretEnv?: string; refreshTokenEnv?: string }) {

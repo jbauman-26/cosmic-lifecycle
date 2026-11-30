@@ -21,7 +21,16 @@ export type RawOrder = {
 export type OrdersDaily = { date: string; orders: number; gross: number; net: number; discounts: number; newOrders: number; returningOrders: number; guestOrders: number }
 export type CohortMonthly = { cohortMonth: string; monthsSince: number; customers: number; orders: number; revenue: number }
 
+// The client secret is posted to this host, so only a real Shopify store address is accepted, on connect and
+// whenever a saved config is used.
+export const SHOPIFY_STORE = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/
+export function assertShopifyStore(store: string) {
+  if (!SHOPIFY_STORE.test(store)) throw new CliError(`${JSON.stringify(store).slice(0, 80)} is not a Shopify store address.`, 'Use the address that ends in .myshopify.com, such as your-store.myshopify.com. It is in Shopify admin under Settings, Domains.', 'bad_store')
+  return store
+}
+
 export async function shopifyToken(store: string, clientId: string, clientSecret: string): Promise<string> {
+  assertShopifyStore(store)
   const body = await fetchJson(
     `https://${store}/admin/oauth/access_token`,
     {
