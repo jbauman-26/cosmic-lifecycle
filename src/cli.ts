@@ -1509,7 +1509,9 @@ tools.command('runs').option('--limit <n>', 'runs to show', '20').description('R
 
 // Exec: runs any command with your keys in its environment,
 // so a script or agent can use them without the keys ever being printed or pasted.
-program.command('exec').argument('<command...>').description('Run a command with your Lifecycle keys and settings in its environment').allowUnknownOption().action(run(async (command: string[]) => {
+program.command('exec').argument('<command...>').description('Run a command with your saved keys in its environment. The command can read and send every key').option('--yes', 'confirm when no person is at the keyboard (scripts and agents)').allowUnknownOption().action(run(async (command: string[], opts: { yes?: boolean }) => {
+  // Every saved key goes to the command. A script or agent must say so on purpose.
+  if (!process.stdin.isTTY && !opts.yes) throw new CliError('cosmic exec gives the command every saved key, and no person is at the keyboard to see it.', `Check the command, then run: cosmic exec --yes -- ${command.join(' ')}`, 'confirm_needed')
   const env: NodeJS.ProcessEnv = { ...process.env }
   const provided: string[] = []
   for (const name of ALL_SECRETS) {

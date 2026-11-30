@@ -308,7 +308,7 @@ cosmic tools catalog                          # read-only Klaviyo and Shopify AP
 cosmic tools run shopify.order_count
 cosmic tools providers                        # Kie, fal, Apify and ScrapeCreators: any id runs, on your own account
 cosmic tools run kie:gpt-image-2-text-to-image --input '{"prompt":"A red running shoe"}' --wait
-cosmic exec -- node my-report.js              # run a script with your keys in its environment
+cosmic exec -- node my-report.js              # run a script with your keys in its environment (it can read and send every key; scripts and agents add --yes)
 cosmic sources import meta_ads --csv ads.csv  # any other tool's daily totals
 cosmic sources catalog --category reviews      # 110 tools Shopify stores use, 50 with connectors
 cosmic warehouse connect gorgias --secret api_key=GORGIAS_KEY --set subdomain=you --set username=you@store.com

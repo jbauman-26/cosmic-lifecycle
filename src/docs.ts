@@ -482,7 +482,7 @@ cosmic metrics run NAME... --all-stores|--stores A,B --currency USD [--rate-date
 cosmic costs show|set KEY VALUE|products CSV [--fallback PCT]|sync
 cosmic sources list [--cloud]|catalog [--type TYPE]|import NAME --csv FILE [--date-column NAME]
 cosmic tools catalog [--query TEXT]|providers|run TOOL [--input JSON] [--wait] [--timeout SECONDS] [--out FILE]|get RUN [--out FILE]|abort RUN|runs
-cosmic exec -- COMMAND [ARGS]
+cosmic exec [--yes] -- COMMAND [ARGS]   (the command gets every saved key; scripts and agents need --yes)
 cosmic serve [--port N]
 cosmic provision neon --key-env NEON_API_KEY [--name N] [--region R] [--yes]
 cosmic files ls [PATH]|cat PATH|get PATH [DIR]|put FILE [NAME]|path|pull
