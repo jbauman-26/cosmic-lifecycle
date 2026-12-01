@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { appHome } from './paths.js'
+import { appHome, ensureHome } from './paths.js'
 import { readRawConfig } from './config.js'
 import { compareVersions } from './registry.js'
 import { VERSION } from './version.js'
@@ -37,15 +37,15 @@ export async function checkForUpdate(opts: { force?: boolean; fetcher?: typeof f
     if (!res.ok) throw new Error(String(res.status))
     const latest = String(((await res.json()) as { tag_name?: string }).tag_name ?? '').replace(/^v/, '') || null
     const checkedAt = new Date(now).toISOString()
-    mkdirSync(appHome(), { recursive: true })
-    writeFileSync(cache, JSON.stringify({ latest, checkedAt }))
+    ensureHome()
+    writeFileSync(cache, JSON.stringify({ latest, checkedAt }), { mode: 0o600 })
     return { current: VERSION, latest, newer: !!latest && compareVersions(latest, VERSION) > 0, checkedAt }
   } catch {
     // Remember the miss, so a private or offline release list costs one short request a day, not one per command.
     const checkedAt = new Date(now).toISOString()
     try {
-      mkdirSync(appHome(), { recursive: true })
-      writeFileSync(cache, JSON.stringify({ latest: null, checkedAt }))
+      ensureHome()
+      writeFileSync(cache, JSON.stringify({ latest: null, checkedAt }), { mode: 0o600 })
     } catch {
       // A read-only home: check again next time.
     }

@@ -2,7 +2,7 @@ import { CliError } from './errors.js';
 import { isPersonalColumn } from './personal.js';
 import { sourceOfSchema } from './warehouse-names.js';
 import { getSetting } from './config.js';
-import { envName, getSecret } from './secrets.js';
+import { COSMIC_CLOUD_TOKEN_ENV, envName, getSecret, useKeychain } from './secrets.js';
 // Cosmic Cloud: the hosted copy of a store's warehouse. `cosmic login` saves the Cloud
 // address in config.json and the store token in the keychain. From then on `--cloud` on a
 // read command asks Cloud instead of this machine's database.
@@ -13,14 +13,16 @@ import { envName, getSecret } from './secrets.js';
 // 2. The token is only sent over https, or to this machine (localhost) for tests.
 // 3. A route Cloud does not have yet answers 404. That becomes code `not_built` with a
 //    plain sentence, so an agent knows to wait for Cloud rather than retry.
-// 4. The token only goes to an address the owner chose: LIFECYCLE_CLOUD_URL or the one `login`
-//    saved. With neither (after `logout`, say), a token left in the environment is not sent to
-//    the public address: the command stops with `not_logged_in` before anything leaves.
+// 4. A stored token only goes to an address the owner chose: LIFECYCLE_CLOUD_URL or the one `login`
+//    saved. A token in the environment (COSMIC_CLOUD_TOKEN) with no address goes to the public
+//    address, so CI and agents need one variable. Nothing else ever falls back to it.
 export const DEFAULT_CLOUD_URL = 'https://cloud.cosmicai.tech';
+// Cloud accounts are by invitation while it is in beta. The same list the README links.
+export const WAITLIST_URL = 'https://cosmicai.tech/cli#waitlist';
 export const CLOUD_URL_ENV = 'LIFECYCLE_CLOUD_URL';
 export const CLOUD_TOKEN_ENV = envName('cloud-token');
 const TIMEOUT_MS = 30_000;
-const LOGIN_NEXT = 'cosmic login --token-env YOUR_VAR';
+const LOGIN_NEXT = 'cosmic login';
 const isLoopback = (host) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
 // Accepts the site address with or without /api/v1 on the end, and returns it without.
 export function normalizeCloudUrl(raw) {
@@ -29,12 +31,12 @@ export function normalizeCloudUrl(raw) {
         u = new URL(raw.trim());
     }
     catch {
-        throw new CliError('That is not a web address.', `cosmic login --url ${DEFAULT_CLOUD_URL} --token-env YOUR_VAR`, 'bad_url');
+        throw new CliError('That is not a web address.', `cosmic login --url ${DEFAULT_CLOUD_URL}`, 'bad_url');
     }
     if (u.username || u.password || u.search || u.hash)
-        throw new CliError('The Cloud address must be a plain address, with no sign-in, query or fragment in it.', `cosmic login --url ${DEFAULT_CLOUD_URL} --token-env YOUR_VAR`, 'bad_url');
+        throw new CliError('The Cloud address must be a plain address, with no sign-in, query or fragment in it.', `cosmic login --url ${DEFAULT_CLOUD_URL}`, 'bad_url');
     if (u.protocol !== 'https:' && !(u.protocol === 'http:' && isLoopback(u.hostname))) {
-        throw new CliError('The Cloud address must start with https, so the workspace token is never sent in the clear.', `cosmic login --url ${DEFAULT_CLOUD_URL} --token-env YOUR_VAR`, 'bad_url');
+        throw new CliError('The Cloud address must start with https, so the workspace token is never sent in the clear.', `cosmic login --url ${DEFAULT_CLOUD_URL}`, 'bad_url');
     }
     const path = u.pathname.replace(/\/+$/, '').replace(/\/api\/v1$/, '');
     return `${u.origin}${path}`;
@@ -56,19 +58,26 @@ export function cloudUrl() {
     return { url: DEFAULT_CLOUD_URL, source: 'default' };
 }
 export const cloudToken = () => getSecret('cloud-token');
-// Where a --cloud command would send the token, or null when the owner never chose an address.
+export const tokenFromEnv = () => Boolean(process.env[COSMIC_CLOUD_TOKEN_ENV] || process.env[CLOUD_TOKEN_ENV]);
+// Where a --cloud command would send the token, or null when it would go nowhere (rule 4).
 export function chosenCloudUrl() {
     try {
         const u = cloudUrl();
-        return u.source === 'default' ? null : u.url;
+        return u.source !== 'default' || tokenFromEnv() ? u.url : null;
     }
     catch {
         return null;
     }
 }
-// Logged in means a token and an address the owner chose. A token alone is not enough.
+// Logged in means a token and an address it may go to.
 export const loggedIn = () => Boolean(cloudToken()) && chosenCloudUrl() !== null;
-export const cloudTokenSource = () => (process.env[CLOUD_TOKEN_ENV] ? 'env' : cloudToken() ? 'keychain' : 'missing');
+export const cloudTokenSource = () => {
+    if (tokenFromEnv())
+        return 'env';
+    if (!cloudToken())
+        return 'missing';
+    return useKeychain() ? 'keychain' : 'file';
+};
 // Text that came from the server is shown to a person or an agent: one line, no control characters, not too long.
 export const clean = (text, max = 300) => text.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').trim().slice(0, max);
 const list = (body, key) => (Array.isArray(body) ? body : Array.isArray(body?.[key]) ? body[key] : []);
@@ -85,10 +94,11 @@ export class CloudClient {
             this.url = normalizeCloudUrl(opts.url);
         }
         else {
-            // Never fall back to the public address: a token kept after logout must not go anywhere.
-            if (cloudUrl().source === 'default')
+            // A stored token never falls back to the public address; one from the environment may (rule 4).
+            const url = opts.token ? (cloudUrl().source === 'default' ? null : cloudUrl().url) : chosenCloudUrl();
+            if (!url)
                 throw new CliError('Not logged in to Cosmic Cloud.', LOGIN_NEXT, 'not_logged_in');
-            this.url = cloudUrl().url;
+            this.url = url;
         }
         // A token is plain printable text. Anything else cannot go in a header, and is not a token.
         if (!/^[\x21-\x7e]+$/.test(token))
@@ -136,7 +146,7 @@ export class CloudClient {
         const retry = Number(res.headers.get('retry-after') ?? err.retry_after_seconds);
         const wait = Number.isFinite(retry) && retry > 0 ? `Wait ${Math.ceil(retry)} seconds, then run this again.` : 'Wait a minute, then run this again.';
         if (res.status === 401)
-            throw new CliError('Cosmic Cloud refused the workspace token. It may have been revoked.', `Create a new token in Cosmic Cloud under Settings, then ${LOGIN_NEXT}`, 'unauthorized');
+            throw new CliError('Cosmic Cloud refused the workspace token. It may have been revoked.', 'Run cosmic login to sign in again.', 'unauthorized');
         // Cloud answers 404 not_found for a route it does not have. Named 404s, such as unknown_metric, pass through.
         if (res.status === 404 && (!code || code === 'not_found'))
             throw new CliError(`Cosmic Cloud does not have this yet (${route}).`, 'It is being built. Until then, run the command without --cloud to use the data on this machine.', 'not_built');
@@ -155,6 +165,10 @@ export class CloudClient {
     }
     store() {
         return this.call({ method: 'GET', path: '/store' });
+    }
+    // Who this token is: organization, store, person and role. Never the token.
+    me() {
+        return this.call({ method: 'GET', path: '/me' });
     }
     async schema() {
         const r = await this.call({ method: 'GET', path: '/schema' });
@@ -243,4 +257,77 @@ export async function verifiedCloudWorkspace(url, token, fetchFn) {
 export async function verifyLogin(url, token, fetchFn) {
     const workspace = await verifiedCloudWorkspace(url, token, fetchFn);
     return { ...workspace, connections: workspace.connections.length };
+}
+// The device code collects the token, so it is treated like one: never printed, never in a URL.
+async function devicePost(url, path, body, fetchFn) {
+    let res;
+    try {
+        res = await fetchFn(`${url}/api/device/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
+    }
+    catch (e) {
+        const why = e instanceof Error && e.name === 'TimeoutError' ? 'it did not answer in time' : 'it could not be reached';
+        throw new CliError(`Cosmic Cloud did not answer: ${why}.`, 'Check the network, then run cosmic login again.', 'cloud_unreachable');
+    }
+    let parsed = null;
+    try {
+        parsed = JSON.parse(await res.text());
+    }
+    catch {
+        parsed = null;
+    }
+    if (res.status === 404 || res.status === 405)
+        throw new CliError('This Cosmic Cloud address does not offer browser sign-in.', 'Check the address, or sign in with a token: cosmic login --token-env YOUR_VAR', 'not_built');
+    if (res.status >= 300 && res.status < 400)
+        throw new CliError('Cosmic Cloud answered with a redirect, which this CLI does not follow.', 'Check the address, then run cosmic login again.', 'bad_url');
+    return { status: res.status, body: parsed };
+}
+// The browser address must be on the Cloud address itself, so a reply cannot send the person somewhere else.
+const webAddress = (raw, base) => {
+    try {
+        const u = new URL(String(raw));
+        return u.origin === new URL(base).origin ? clean(u.href, 500) : null;
+    }
+    catch {
+        return null;
+    }
+};
+export async function startDeviceLogin(url, opts = {}) {
+    const base = normalizeCloudUrl(url);
+    const r = await devicePost(base, 'start', { device_name: 'Cosmic CLI' }, opts.fetch ?? fetch);
+    if (r.status === 429)
+        throw new CliError('Too many sign-in attempts from this network.', 'Wait an hour, then run cosmic login again.', 'rate_limited');
+    const b = r.body ?? {};
+    const verificationUri = webAddress(b.verification_uri, base) ?? `${base}/device`;
+    if (r.status !== 200 || typeof b.device_code !== 'string' || typeof b.user_code !== 'string')
+        throw new CliError('That address answered, but not like Cosmic Cloud sign-in.', 'Check the address, then run cosmic login again.', 'cloud_error');
+    return { deviceCode: b.device_code, userCode: clean(b.user_code, 20), verificationUri, verificationUriComplete: webAddress(b.verification_uri_complete, base) ?? verificationUri, expiresIn: Number(b.expires_in) > 0 ? Number(b.expires_in) : 600, interval: Number(b.interval) > 0 ? Number(b.interval) : 5 };
+}
+// Asks until the person allows or denies it, or the code runs out. Waits the server's interval between
+// asks, and 5 seconds longer each time it is told to slow down.
+export async function waitForDeviceLogin(url, start, opts = {}) {
+    const sleep = opts.sleep ?? ((ms) => new Promise((done) => setTimeout(done, ms)));
+    const now = opts.now ?? Date.now;
+    const base = normalizeCloudUrl(url);
+    let interval = start.interval;
+    const expired = () => new CliError('The sign-in code ran out before it was allowed.', 'Run cosmic login again.', 'login_expired');
+    for (;;) {
+        if (now() >= start.expiresAt)
+            throw expired();
+        const r = await devicePost(base, 'poll', { device_code: start.deviceCode }, opts.fetch ?? fetch);
+        const status = r.status === 429 ? 'slow_down' : r.body?.status;
+        if (status === 'approved' && typeof r.body.token === 'string' && r.body.token) {
+            const b = r.body;
+            const name = (x) => (x && typeof x === 'object' && typeof x.name === 'string' ? clean(x.name, 120) : null);
+            return { token: b.token, organization: name(b.organization), store: name(b.store), role: typeof b.role === 'string' ? clean(b.role, 40) : null, email: typeof b.email === 'string' ? clean(b.email, 200) : null };
+        }
+        if (status === 'denied')
+            throw new CliError('The sign-in was denied in the browser.', 'If that was not you, nothing was shared. To sign in, run cosmic login again.', 'login_denied');
+        if (status === 'expired')
+            throw expired();
+        if (status === 'slow_down')
+            interval += 5;
+        else if (status !== 'pending')
+            throw new CliError(`Cosmic Cloud gave an answer this CLI does not know (status ${r.status}).`, 'Run cosmic login again in a moment.', 'cloud_error');
+        await sleep(interval * 1000);
+    }
 }

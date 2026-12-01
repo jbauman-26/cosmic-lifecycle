@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { appHome } from './paths.js'
+import { appHome, ensureHome } from './paths.js'
 import { CliError } from './errors.js'
 import { fetchJson } from './http.js'
 import { Klaviyo } from './sources/klaviyo.js'
@@ -96,8 +96,9 @@ export function redactSecrets(value: unknown): unknown {
 export const toolRequest = (provider: string, model: string, input: unknown, method?: string): ToolRequest => ({ provider, model, input: redactSecrets(input), ...(method ? { method } : {}) })
 
 export function saveRun(run: ToolRun) {
-  mkdirSync(runsDir(), { recursive: true })
-  writeFileSync(join(runsDir(), `${run.id}.json`), JSON.stringify(run, null, 2))
+  ensureHome()
+  mkdirSync(runsDir(), { recursive: true, mode: 0o700 })
+  writeFileSync(join(runsDir(), `${run.id}.json`), JSON.stringify(run, null, 2), { mode: 0o600 })
   return run
 }
 

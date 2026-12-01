@@ -5,4 +5,5 @@ spike/out
 spike
 *.tgz
 winback-plan.json
-__pycache__ .pyc
+__pycache__
+*.pyc

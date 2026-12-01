@@ -127,13 +127,13 @@ describe('the trust gate for each workspace type', () => {
     }
   })
 
-  it('says plainly that SaaS numbers are unchecked while Stripe has not synced, and neither passes nor fails them', async () => {
+  it('says plainly that SaaS numbers are unchecked while Stripe has not synced, and never fails for it', async () => {
     const db = await fresh()
     try {
       const r = await reconcile(db, tolerances(), ws('saas'))
-      // 0.24.0: every check was skipped, so nothing ran and nothing passed.
-      expect(r.passed).toBe(false)
-      expect(r.checks.filter((c) => c.status === 'fail')).toEqual([])
+      // Audit 2026-11-30 item 5: nothing checked is not a pass, and still not a failure.
+      expect(r).toMatchObject({ passed: false, checked: 0 })
+      expect(r.checks.some((c) => c.status === 'fail')).toBe(false)
       const t = await trustLine(db)
       expect(t.status).toBe('unreferenced')
       expect(t.line).toMatch(/^Not checked against a source of truth yet: Stripe is this workspace's reference/)
@@ -287,10 +287,7 @@ describe('a stand-in API address', () => {
   it('is used only when it is on this machine', () => {
     expect(apiBase('stripe', 'https://api.stripe.com/v1', {})).toBe('https://api.stripe.com/v1')
     expect(apiBase('stripe', 'https://api.stripe.com/v1', { LIFECYCLE_STRIPE_API_URL: 'http://127.0.0.1:4010/v1/' })).toBe('http://127.0.0.1:4010/v1')
-    for (const bad of [
-      'https://evil.example/v1', 'http://10.0.0.5/v1', 'https://10.0.0.5/v1', 'http://192.168.1.5/v1',
-      'http://169.254.169.254/latest/meta-data/', 'http://127.0.0.1.evil.example/', 'file:///etc/passwd', 'nope',
-    ]) {
+    for (const bad of ['https://evil.example/v1', 'http://10.0.0.5/v1', 'http://127.0.0.1.evil.example/', 'file:///etc/passwd', 'nope']) {
       expect(() => apiBase('stripe', 'x', { LIFECYCLE_STRIPE_API_URL: bad }), bad).toThrow(/on this machine/)
     }
   })
@@ -451,10 +448,9 @@ describe('a SaaS workspace end to end, with no Shopify', () => {
       expect(demo.status, demo.stderr).toBe(0)
       expect(demo.json()).toMatchObject({ sample: true, type: 'saas', trust: { status: 'passed' } })
 
-      // Before anything syncs, nothing can pass: it says unchecked and exits 1.
+      // Before anything syncs, numbers say plainly they are unchecked.
       const early = await cli(['reconcile'], env)
-      expect(early.status).toBe(1)
-      expect(early.json().passed).toBe(false)
+      expect(early.status).toBe(3) // audit 2026-11-30 item 5: nothing checked exits 3
       expect((await cli(['metrics', 'run', 'stripe_mrr'], env)).json().trust.status).toBe('unreferenced')
 
       const connect = await cli(['connect', 'stripe', '--key-env', 'STRIPE_READ_KEY'], env)

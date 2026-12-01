@@ -120,9 +120,10 @@ describe('first run, from the UX-99 audit', { timeout: 60_000 }, () => {
     expect(cosmic(fresh(), 'init', '--type', 'b2b').out).toContain('Or by hand: cosmic connect hubspot')
   })
 
-  it('--help says workspace token, never store token', () => {
+  // 0.24.0: login signs in through the browser, so help no longer names a token kind. It still never says store token.
+  it('--help never says store token', () => {
     const r = cosmic(fresh(), '--help')
-    expect(r.out).toContain('workspace token')
+    expect(r.out).toContain('Sign this machine in to Cosmic Cloud')
     expect(r.out).not.toMatch(/store token/)
     expect(r.out).toMatch(/^Usage: cosmic/)
   })

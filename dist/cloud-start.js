@@ -6,7 +6,7 @@ export function cloudNextSteps(url, storeId, connections) {
     if (!connections.length)
         return [
             'No sources are connected on Cosmic Cloud yet.',
-            'Open the tutorial to choose your first source, or run cosmic demo for a local walkthrough with sample data.',
+            'Open the tutorial to choose your first source, or run cosmic demo for a local walkthrough on an example.',
             guide,
         ];
     const count = `${connections.length} ${connections.length === 1 ? 'connection' : 'connections'} on Cosmic Cloud.`;
