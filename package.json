@@ -16,7 +16,8 @@
     "dev": "tsx src/cli.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "snapshot": "node scripts/snapshot-registry.mjs"
+    "snapshot": "node scripts/snapshot-registry.mjs",
+    "mcpb": "node scripts/build-mcpb.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.15",
