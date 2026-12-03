@@ -86,7 +86,7 @@ import { existsSync, readdirSync, unlinkSync } from 'node:fs'
 
 // 0.18.0: `cosmic` is the short name; `lifecycle` and `cosmic-lifecycle` keep working. Help shows the name you typed.
 // 0.21.0: help says cosmic, unless the person typed lifecycle.
-const program = new Command(/(^|[\\/])lifecycle$/.test(process.argv[1] ?? '') ? 'lifecycle' : 'cosmic')
+const program = new Command(/(^|[\\/])lifecycle$/.test(process.argv[1] ?? '') ? 'lifecycle' : /(^|[\\/])starstead$/.test(process.argv[1] ?? '') ? 'starstead' : 'cosmic')
   .description('Starstead CLI: your marketing data, ready for your AI agent. Connects your ads, analytics, payments, email and CRM tools to a database you own, checks the numbers against your source of truth, and puts a trust line on every one. Works with Claude Code, Cursor and Codex over MCP. For founders, marketers, creators, agencies and stores. Free, no account. Read-only. Nothing sends.')
   .version(VERSION)
   .option('--format <format>', 'text or json', 'text')
