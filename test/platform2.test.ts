@@ -97,8 +97,18 @@ describe('files', () => {
   })
 
   it('refuses paths outside the store', () => {
-    expect(() => readFile('../config.json')).toThrow(/outside the files folder/)
-    expect(() => listFiles('../../')).toThrow(/outside/)
+    // A file argument that walks out of the store, in every form, is refused before anything is read.
+    for (const path of ['../config.json', 'a/../../config.json', '..', '/etc/passwd']) {
+      expect(() => readFile(path), path).toThrow(/outside the files folder/)
+    }
+    for (const path of ['../../', '..', '/']) {
+      expect(() => listFiles(path), path).toThrow(/outside/)
+    }
+    expect(() => getFile('../config.json', home)).toThrow(/outside the files folder/)
+    // A stored name is a file name, never a path: the name's folders are dropped.
+    const local = join(home, 'note.txt')
+    writeFileSync(local, 'hi')
+    expect(putFile(local, '../../escape.txt', new Date('2026-11-09T00:00:00Z'))).toBe(join('2026-11-09', 'escape.txt'))
   })
 })
 
