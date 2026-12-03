@@ -2,9 +2,9 @@
 
 Every release of Cosmic Lifecycle from 0.13.0 on. Earlier releases are described in their GitHub release notes.
 
-## Unreleased
+## 0.25.0 (2026-12-02)
 
-Sign-in hardening, the CLI half of queue items 141, 142 and 143. Each part works against an older Cosmic Cloud that does not have the matching server change yet.
+Sign-in hardening. Cosmic Cloud sign-in tokens now end after a set time, and this release tells you when yours ends and warns you 14 days before. `cosmic logout` now cancels the token on Cosmic Cloud, not only on this machine. Each part also works against an older Cosmic Cloud that does not have the matching server change yet.
 
 ### Added
 
