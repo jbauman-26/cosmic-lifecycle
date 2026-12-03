@@ -39,6 +39,7 @@ What each job is called in Cosmic Lifecycle, with how it works and why. Everythi
 | One process at a time | A lock per home folder | Every command that opens the local database takes `write.lock`, reads included: two processes with it open at once damage it. A second one waits 10 seconds (`LIFECYCLE_LOCK_WAIT_MS`), then fails with `busy`. `cosmic mcp` and `cosmic serve` hold it only while answering. A lock left by a dead process is cleared. Postgres stores lock themselves. |
 | Keys kept by an app or a server | `connect SOURCE --key-env NAME` without a keychain | Since 0.12.0 the connect passes once the key checks out, saves settings only, and reports `keyStorage: environment` with the `LIFECYCLE_*` variable the caller must set at sync time. This is how the app and Cosmic Cloud call it. A sign-in the source replaces during a run (Pinterest, sometimes Microsoft) is handed back through `LIFECYCLE_ROTATED_FILE`: JSON keyed by secret name, mode 0600, never printed. |
 | Setup done for you | [Setup with Jake at NorthSignal](https://northsignal.studio/lifecycle) | A person sets it up for you, starting with a free call. |
+| A later cloud-computer job | [CLI to cloud hand-off](design/cli-cloud-handoff.md) | Design for starting one job on a cloud computer from this CLI. Not a command yet. |
 
 ## Choices made on purpose
 
