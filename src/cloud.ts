@@ -24,6 +24,8 @@ export const WAITLIST_URL = 'https://cosmicai.tech/cli#waitlist'
 export const CLOUD_URL_ENV = 'LIFECYCLE_CLOUD_URL'
 export const CLOUD_TOKEN_ENV = envName('cloud-token')
 const TIMEOUT_MS = 30_000
+// Logout asks Cloud once to revoke the token, and never waits longer than this for the answer.
+export const REVOKE_TIMEOUT_MS = 5_000
 const LOGIN_NEXT = 'cosmic login'
 
 const isLoopback = (host: string) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
@@ -82,11 +84,51 @@ export const cloudTokenSource = (): 'env' | 'keychain' | 'file' | 'missing' => {
 // Text that came from the server is shown to a person or an agent: one line, no control characters, not too long.
 export const clean = (text: string, max = 300) => text.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').trim().slice(0, max)
 
+// ---- Token expiry, as Cloud reports it ----
+// The server decides how many days are left. The CLI never works that out from this machine's clock: it only
+// shows the server's date in this machine's time zone, and warns when the server says 14 days or fewer.
+export const RENEW_WITHIN_DAYS = 14
+export type TokenExpiry = {
+  // false when this Cloud did not say (an older Cloud), so nothing below is known.
+  reported: boolean
+  // The server's ISO 8601 UTC time, or null when the token has no end date.
+  expiresAt: string | null
+  // That moment as a date in this machine's time zone, YYYY-MM-DD.
+  date: string | null
+  // Whole days left, from the server. Never negative.
+  daysLeft: number | null
+  renewSoon: boolean
+  text: string
+}
+
+const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+// Reads the `token` object from a /me or /store reply. Anything missing or malformed counts as not reported.
+export function tokenExpiry(reply: unknown): TokenExpiry {
+  const t = reply && typeof reply === 'object' ? (reply as { token?: unknown }).token : undefined
+  const none: TokenExpiry = { reported: false, expiresAt: null, date: null, daysLeft: null, renewSoon: false, text: 'Expiry not reported by this Cloud' }
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return none
+  const raw = (t as CloudTokenReply).expires_at
+  const left = (t as CloudTokenReply).days_left
+  const daysLeft = typeof left === 'number' && Number.isFinite(left) ? Math.max(0, Math.floor(left)) : null
+  if (raw === null) return { reported: true, expiresAt: null, date: null, daysLeft: null, renewSoon: false, text: 'This token has no end date' }
+  const when = typeof raw === 'string' ? new Date(raw) : null
+  if (!when || Number.isNaN(when.getTime())) return none
+  const date = localDate(when)
+  const renewSoon = daysLeft !== null && daysLeft <= RENEW_WITHIN_DAYS
+  return { reported: true, expiresAt: clean(String(raw), 40), date, daysLeft, renewSoon, text: renewSoon ? `Expires ${date}. Run cosmic login to renew it.` : `Expires ${date}` }
+}
+
+// What Cloud said when logout asked it to revoke the token. Never holds the token.
+export type RevokeOutcome = 'revoked' | 'already_inactive' | 'not_supported' | 'mcp_only' | 'failed'
+
 // Shapes from the Cloud API doc. Fields Cloud may add later are kept as they come.
 export type CloudStore = { id: string; name: string; [k: string]: unknown }
 export type CloudRun = { started_at?: string; finished_at?: string | null; status?: string; rows?: number; code?: string | null; source_id?: string; source?: string; [k: string]: unknown }
 export type CloudConnection = { id: string; source_id: string; source_name?: string; status?: string; status_code?: string; last_success_at?: string | null; freshness?: string; next_sync_at?: string | null; recent_runs?: CloudRun[]; [k: string]: unknown }
-export type CloudStoreReply = { contract_version?: string; store: CloudStore; connections: CloudConnection[] }
+// When the token in use ends. Cloud adds it to GET /me and GET /store; an older Cloud leaves it out.
+export type CloudTokenReply = { id?: string; expires_at?: string | null; days_left?: number | null }
+export type CloudStoreReply = { contract_version?: string; store: CloudStore; connections: CloudConnection[]; token?: CloudTokenReply }
 // `personal` is Cloud's own flag when it sends one, or else what this CLI's rule list says about the name.
 export type CloudColumn = { name: string; type: string; personal: boolean }
 export type CloudTable = { name: string; columns: CloudColumn[]; rows?: number | null }
@@ -132,11 +174,10 @@ export class CloudClient {
     return clean(text.split(this.token).join('[token]'))
   }
 
-  private async call(c: Call): Promise<any> {
-    const route = `${c.method} ${c.path.split('?')[0]}`
-    let res: Response
+  // One request, never retried. Throws cloud_unreachable when nothing came back.
+  private async send(c: Call): Promise<Response> {
     try {
-      res = await this.fetchFn(`${this.url}/api/v1${c.path}`, {
+      return await this.fetchFn(`${this.url}/api/v1${c.path}`, {
         method: c.method,
         headers: { authorization: `Bearer ${this.token}`, accept: 'application/json', ...(c.body === undefined ? {} : { 'content-type': 'application/json' }) },
         ...(c.body === undefined ? {} : { body: JSON.stringify(c.body) }),
@@ -148,6 +189,11 @@ export class CloudClient {
       const why = e instanceof Error && e.name === 'TimeoutError' ? 'it did not answer in time' : 'it could not be reached'
       throw new CliError(`Cosmic Cloud did not answer: ${why}.`, 'Check the network and the address in cosmic cloud status, then run this again.', 'cloud_unreachable')
     }
+  }
+
+  private async call(c: Call): Promise<any> {
+    const route = `${c.method} ${c.path.split('?')[0]}`
+    const res = await this.send(c)
     const text = await res.text().catch(() => '')
     let body: any = null
     try {
@@ -162,7 +208,8 @@ export class CloudClient {
     const message = typeof err.message === 'string' ? this.scrub(err.message) : ''
     const retry = Number(res.headers.get('retry-after') ?? err.retry_after_seconds)
     const wait = Number.isFinite(retry) && retry > 0 ? `Wait ${Math.ceil(retry)} seconds, then run this again.` : 'Wait a minute, then run this again.'
-    if (res.status === 401) throw new CliError('Cosmic Cloud refused the workspace token. It may have been revoked.', 'Run cosmic login to sign in again.', 'unauthorized')
+    // Cloud answers 401 for a token that has expired or was revoked, and says nothing more, so neither does this.
+    if (res.status === 401) throw new CliError('Cosmic Cloud refused the sign-in token. It has expired or was revoked.', 'Run cosmic login to sign in again.', 'unauthorized')
     // Cloud answers 404 not_found for a route it does not have. Named 404s, such as unknown_metric, pass through.
     if (res.status === 404 && (!code || code === 'not_found')) throw new CliError(`Cosmic Cloud does not have this yet (${route}).`, 'It is being built. Until then, run the command without --cloud to use the data on this machine.', 'not_built')
     if (res.status === 405) throw new CliError(`Cosmic Cloud does not take ${route} yet.`, 'It is being built. Until then, run the command without --cloud to use the data on this machine.', 'not_built')
@@ -178,9 +225,33 @@ export class CloudClient {
   store(): Promise<CloudStoreReply> {
     return this.call({ method: 'GET', path: '/store' })
   }
-  // Who this token is: organization, store, person and role. Never the token.
-  me(): Promise<{ organization?: { id: string; name: string }; store?: { id: string; name: string }; person?: { email: string | null; name: string | null }; role?: string; role_label?: string; [k: string]: unknown }> {
+  // Who this token is: organization, store, person, role, and when the token ends. Never the token.
+  me(): Promise<{ organization?: { id: string; name: string }; store?: { id: string; name: string }; person?: { email: string | null; name: string | null }; role?: string; role_label?: string; token?: CloudTokenReply; [k: string]: unknown }> {
     return this.call({ method: 'GET', path: '/me' })
+  }
+
+  // Asks Cloud to revoke the token this client holds: DELETE /api/v1/token, one request, never retried.
+  // A retry after a timeout could not know whether the first one worked, and a second call would only get 401.
+  // Never throws: logout removes the local copy whatever happens here. Only a 204 counts as revoked.
+  async revokeToken(timeoutMs = REVOKE_TIMEOUT_MS): Promise<RevokeOutcome> {
+    let res: Response
+    try {
+      res = await this.send({ method: 'DELETE', path: '/token', timeoutMs })
+    } catch {
+      return 'failed'
+    }
+    let code = ''
+    try {
+      const body = JSON.parse(await res.text())
+      if (typeof body?.error?.code === 'string') code = body.error.code
+    } catch {
+      // An empty or unreadable body says nothing more than the status.
+    }
+    if (res.status === 204) return 'revoked'
+    if (res.status === 401) return 'already_inactive'
+    if (res.status === 403 && code === 'mcp_only') return 'mcp_only'
+    if (res.status === 405 || (res.status === 404 && (!code || code === 'not_found'))) return 'not_supported'
+    return 'failed'
   }
 
   async schema(): Promise<CloudSchema> {
@@ -275,12 +346,12 @@ export async function verifiedCloudWorkspace(url: string, token: string, fetchFn
   const client = new CloudClient({ url, token, fetch: fetchFn })
   const r = await client.store()
   if (!r?.store || typeof r.store.name !== 'string') throw new CliError('That address answered, but not like Cosmic Cloud.', 'Check the address, then run cosmic login again.', 'bad_url')
-  return { url: client.url, store: { id: clean(String(r.store.id ?? ''), 80), name: clean(r.store.name, 120) }, connections: Array.isArray(r.connections) ? r.connections : [] }
+  return { url: client.url, store: { id: clean(String(r.store.id ?? ''), 80), name: clean(r.store.name, 120) }, connections: Array.isArray(r.connections) ? r.connections : [], expiry: tokenExpiry(r) }
 }
 
 // Keep the original programmatic login summary for consumers of the Cloud client.
 export async function verifyLogin(url: string, token: string, fetchFn?: typeof fetch) {
-  const workspace = await verifiedCloudWorkspace(url, token, fetchFn)
+  const { expiry: _expiry, ...workspace } = await verifiedCloudWorkspace(url, token, fetchFn)
   return { ...workspace, connections: workspace.connections.length }
 }
 
@@ -291,7 +362,7 @@ export type DeviceApproved = { token: string; organization: string | null; store
 type DeviceOpts = { fetch?: typeof fetch; sleep?: (ms: number) => Promise<void>; now?: () => number }
 
 // The device code collects the token, so it is treated like one: never printed, never in a URL.
-async function devicePost(url: string, path: 'start' | 'poll', body: unknown, fetchFn: typeof fetch): Promise<{ status: number; body: any }> {
+async function devicePost(url: string, path: 'start' | 'poll', body: unknown, fetchFn: typeof fetch): Promise<{ status: number; body: any; retryAfter: number | null }> {
   let res: Response
   try {
     res = await fetchFn(`${url}/api/device/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) })
@@ -307,8 +378,16 @@ async function devicePost(url: string, path: 'start' | 'poll', body: unknown, fe
   }
   if (res.status === 404 || res.status === 405) throw new CliError('This Cosmic Cloud address does not offer browser sign-in.', 'Check the address, or sign in with a token: cosmic login --token-env YOUR_VAR', 'not_built')
   if (res.status >= 300 && res.status < 400) throw new CliError('Cosmic Cloud answered with a redirect, which this CLI does not follow.', 'Check the address, then run cosmic login again.', 'bad_url')
-  return { status: res.status, body: parsed }
+  // Whole seconds to wait, from Retry-After or the error body. Only a plain number of seconds is read.
+  const header = res.headers.get('retry-after')
+  const seconds = Number(header && /^\s*\d+\s*$/.test(header) ? header : parsed?.error?.retry_after_seconds)
+  return { status: res.status, body: parsed, retryAfter: Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : null }
 }
+
+// "42 seconds" or "3 minutes", for a wait the server asked for.
+export const waitWords = (seconds: number) => (seconds < 120 ? `${seconds} second${seconds === 1 ? '' : 's'}` : `${Math.ceil(seconds / 60)} minutes`)
+// A server sentence shown on a rate limit: one line, and no email address or sign-in code in it.
+const safeSentence = (text: unknown) => (typeof text === 'string' ? clean(text, 200).replace(/\S+@\S+/g, '[email]').replace(/\bcc[a-z]_\S+/gi, '[code]') : '')
 
 // The browser address must be on the Cloud address itself, so a reply cannot send the person somewhere else.
 const webAddress = (raw: unknown, base: string) => {
@@ -323,7 +402,11 @@ const webAddress = (raw: unknown, base: string) => {
 export async function startDeviceLogin(url: string, opts: DeviceOpts = {}): Promise<DeviceStart> {
   const base = normalizeCloudUrl(url)
   const r = await devicePost(base, 'start', { device_name: 'Cosmic CLI' }, opts.fetch ?? fetch)
-  if (r.status === 429) throw new CliError('Too many sign-in attempts from this network.', 'Wait an hour, then run cosmic login again.', 'rate_limited')
+  if (r.status === 429) {
+    // Cloud says how long to wait (Retry-After). An older Cloud does not, and its window is an hour.
+    const said = safeSentence(r.body?.error?.message)
+    throw new CliError(said || 'Too many sign-in attempts from this network.', r.retryAfter ? `Wait ${waitWords(r.retryAfter)}, then run cosmic login again.` : 'Wait up to an hour, then run cosmic login again.', 'rate_limited')
+  }
   const b = r.body ?? {}
   const verificationUri = webAddress(b.verification_uri, base) ?? `${base}/device`
   if (r.status !== 200 || typeof b.device_code !== 'string' || typeof b.user_code !== 'string') throw new CliError('That address answered, but not like Cosmic Cloud sign-in.', 'Check the address, then run cosmic login again.', 'cloud_error')
@@ -341,6 +424,7 @@ export async function waitForDeviceLogin(url: string, start: Pick<DeviceStart, '
   for (;;) {
     if (now() >= start.expiresAt) throw expired()
     const r = await devicePost(base, 'poll', { device_code: start.deviceCode }, opts.fetch ?? fetch)
+    // A 429 is the same as slow_down: one poll, then one longer wait. Never a tight loop.
     const status = r.status === 429 ? 'slow_down' : r.body?.status
     if (status === 'approved' && typeof r.body.token === 'string' && r.body.token) {
       const b = r.body
