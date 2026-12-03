@@ -48,7 +48,7 @@ const ENV: Record<SecretName, string> = {
   'fal-key': 'LIFECYCLE_FAL_KEY',
   'apify-token': 'LIFECYCLE_APIFY_TOKEN',
   'scrapecreators-key': 'LIFECYCLE_SCRAPECREATORS_KEY',
-  // The store token `cosmic login` saves for Cosmic Cloud.
+  // The store token `cosmic login` saves for Starstead Cloud.
   'cloud-token': 'LIFECYCLE_CLOUD_TOKEN',
   // The password of a read-only ClickHouse user. CLICKHOUSE_PASSWORD wins over both (src/clickhouse.ts).
   'clickhouse-password': 'LIFECYCLE_CLICKHOUSE_PASSWORD',
@@ -77,7 +77,7 @@ export function setSecret(name: SecretName, value: string) {
 
 // Some sources hand back a new sign-in on every refresh (Pinterest always, Microsoft sometimes), and the
 // one just used may stop working. With a keychain, the new value replaces the saved one there, unless the
-// old one came from the environment: whoever set that variable owns it. Without a keychain (Cosmic Cloud
+// old one came from the environment: whoever set that variable owns it. Without a keychain (Starstead Cloud
 // runs the CLI with keys in the environment only), set LIFECYCLE_ROTATED_FILE to a path and every new value
 // is merged into that file as JSON, { "<secret-name>": "<new value>" }, so the host can store it before the
 // next run. The file is written with mode 0600 through a temporary file and a rename. A value is never
@@ -141,7 +141,7 @@ export function saveJson(file: string, name: string, value: string | null) {
   }
 }
 
-// With no keychain (Linux, Windows, a container), the Cosmic Cloud token is kept in this file instead,
+// With no keychain (Linux, Windows, a container), the Starstead Cloud token is kept in this file instead,
 // in the workspace folder (0700), readable only by this user. Other keys still go in the environment.
 const FILE_OK = new Set<SecretName>(['cloud-token'])
 export const credentialsPath = () => join(appHome(), 'credentials.json')

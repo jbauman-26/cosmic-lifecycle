@@ -5,11 +5,11 @@ export function cloudNextSteps(url, storeId, connections) {
     const guide = `Workspace tutorial: ${tutorial}`;
     if (!connections.length)
         return [
-            'No sources are connected on Cosmic Cloud yet.',
+            'No sources are connected on Starstead Cloud yet.',
             'Open the tutorial to choose your first source, or run cosmic demo for a local walkthrough on an example.',
             guide,
         ];
-    const count = `${connections.length} ${connections.length === 1 ? 'connection' : 'connections'} on Cosmic Cloud.`;
+    const count = `${connections.length} ${connections.length === 1 ? 'connection' : 'connections'} on Starstead Cloud.`;
     const attention = connections.find((c) => c.status === 'failed' || c.status === 'warning' || c.freshness === 'stale');
     if (attention) {
         const name = clean(String(attention.source_name ?? attention.source_id), 80);

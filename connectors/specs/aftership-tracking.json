@@ -6,7 +6,7 @@
     {
       "name": "api_key",
       "label": "AfterShip API key",
-      "help": "Sign in to AfterShip and open the organization API keys page (organization.automizely.com/api-keys), click Create an API key, pick the plain API key authentication type (not AES or RSA signature), name it Cosmic Lifecycle and copy the key. AfterShip does not document a read-only permission level for Tracking keys; this connector only sends GET requests."
+      "help": "Sign in to AfterShip and open the organization API keys page (organization.automizely.com/api-keys), click Create an API key, pick the plain API key authentication type (not AES or RSA signature), name it Starstead Lifecycle and copy the key. AfterShip does not document a read-only permission level for Tracking keys; this connector only sends GET requests."
     }
   ],
   "params": [],

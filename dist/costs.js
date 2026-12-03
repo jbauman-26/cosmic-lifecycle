@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { CliError } from './errors.js';
 import { appHome, ensureHome } from './paths.js';
 import { aggregateCosts } from './sources/shopify-costs.js';
-// The owner's cost inputs for contribution margin, in the file the Cosmic AI app writes:
+// The owner's cost inputs for contribution margin, in the file the Starstead AI app writes:
 // $LIFECYCLE_HOME/costs.json. The shape is the app's (cosmic-ai-desktop/docs/margin-contract.md,
 // src/shared/margin.ts). `cosmic costs set` writes the same file, whole, so either side can edit it.
 export const CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'NZD', 'JPY', 'CHF', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'MXN', 'BRL', 'SGD', 'HKD', 'KRW', 'INR', 'ZAR', 'ILS', 'TRY', 'CNY'];

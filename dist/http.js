@@ -1,6 +1,6 @@
 import { CliError } from './errors.js';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// The codes the Cosmic AI app and Cosmic Cloud map onto their own messages.
+// The codes the Starstead AI app and Starstead Cloud map onto their own messages.
 // key_rejected: the source refused the saved key. rate_limited: it asked us to
 // slow down and still did after the retries. Anything else stays http_error.
 export const httpCode = (status) => (status === 401 ? 'key_rejected' : status === 429 ? 'rate_limited' : 'http_error');

@@ -48,7 +48,7 @@ describe('skills sync', () => {
     // Still treated as edited on the next run, so it stays kept.
     expect(syncSkills(reg(), { targets: ['claude'] })[0]!.kept).toEqual(['SKILL.md'])
     syncSkills(reg(), { targets: ['claude'], force: true })
-    expect(readFileSync(p, 'utf8')).toMatch(/Cosmic Lifecycle/)
+    expect(readFileSync(p, 'utf8')).toMatch(/Starstead Lifecycle/)
   })
 
   it('does not overwrite a skill folder it never wrote', () => {
@@ -77,7 +77,7 @@ describe('skills sync', () => {
   })
 })
 
-// Store skills come from Cosmic Cloud, so their file paths are untrusted input.
+// Store skills come from Starstead Cloud, so their file paths are untrusted input.
 describe('store skill file paths', () => {
   it('skips a skill whose file argument leaves its folder', () => {
     const files = (path: string): CloudSkill[] => [{ slug: 'safe', files: [{ path, content: 'x' }] }]

@@ -7,7 +7,7 @@ import { VERSION } from './version.js';
 import { CliError } from './errors.js';
 // Installs one router skill plus one setup skill per kit:
 // /lifecycle is the router, /lifecycle:kits:<kit> sets up a kit.
-// The store's own skills, pushed to Cosmic Cloud with `skills push`, install beside them under skills/store-<slug>/.
+// The store's own skills, pushed to Starstead Cloud with `skills push`, install beside them under skills/store-<slug>/.
 // Every file we write is recorded with its hash, so a file the user edited is never overwritten.
 export const PLUGIN = 'lifecycle';
 const MANAGED = '.lifecycle-managed.json';
@@ -20,18 +20,18 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 const pluginJson = () => JSON.stringify({
     name: PLUGIN,
     version: VERSION,
-    description: 'Cosmic Lifecycle skills. The router is /lifecycle. Kit setup is /lifecycle:kits:<kit>, for example /lifecycle:kits:flow-audit.',
-    author: { name: 'Cosmic AI' },
+    description: 'Starstead Lifecycle skills. The router is /lifecycle. Kit setup is /lifecycle:kits:<kit>, for example /lifecycle:kits:flow-audit.',
+    author: { name: 'Starstead AI' },
     homepage: 'https://github.com/jbauman-26/cosmic-lifecycle',
     license: 'MIT',
     keywords: ['klaviyo', 'shopify', 'lifecycle'],
 }, null, 2) + '\n';
 const routerSkill = (kits) => `---
 name: ${PLUGIN}
-description: Work with checked marketing numbers through the Cosmic Lifecycle CLI, for a Shopify store, a SaaS product, a B2B pipeline, an agency client or a creator business. Use when asked about revenue, MRR, churn, pipeline, leads, cost per lead, ad spend, flow performance, reconciling one tool against another, or setting up a lifecycle kit.
+description: Work with checked marketing numbers through the Starstead Lifecycle CLI, for a Shopify store, a SaaS product, a B2B pipeline, an agency client or a creator business. Use when asked about revenue, MRR, churn, pipeline, leads, cost per lead, ad spend, flow performance, reconciling one tool against another, or setting up a lifecycle kit.
 ---
 
-# Cosmic Lifecycle
+# Starstead Lifecycle
 
 This skill is a router. The playbook that matches the installed CLI ships inside it. Load it before any lifecycle work:
 
@@ -56,7 +56,7 @@ ${kits.map((k) => `  - \`/${PLUGIN}:kits:${k.name}\`: ${k.summary}`).join('\n')}
 `;
 const kitSkill = (k) => `---
 name: "kits:${k.name}"
-description: "Run the ${k.title} kit from Cosmic Lifecycle. ${k.summary.replace(/"/g, "'")} Use when asked for a ${k.title.toLowerCase()}."
+description: "Run the ${k.title} kit from Starstead Lifecycle. ${k.summary.replace(/"/g, "'")} Use when asked for a ${k.title.toLowerCase()}."
 ---
 
 # ${k.title}
@@ -88,7 +88,7 @@ What it changes: ${k.writes}
 export function buildFiles(kits, target) {
     const files = {
         'SKILL.md': routerSkill(kits),
-        'README.md': `# Cosmic Lifecycle skills\n\nInstalled by \`cosmic skills sync\`. Files you edit here are kept on the next sync. Remove everything with \`cosmic skills uninstall\`.\n`,
+        'README.md': `# Starstead Lifecycle skills\n\nInstalled by \`cosmic skills sync\`. Files you edit here are kept on the next sync. Remove everything with \`cosmic skills uninstall\`.\n`,
         [target === 'claude' ? '.claude-plugin/plugin.json' : '.cursor-plugin/plugin.json']: pluginJson(),
     };
     for (const k of kits)
@@ -110,7 +110,7 @@ function readManaged(dir) {
         return { managedBy: 'lifecycle-cli', version: VERSION, files: {} };
     return JSON.parse(readFileSync(p, 'utf8'));
 }
-// The store's own skills. Limits match Cosmic Cloud's: 200 KB a skill, plain text files.
+// The store's own skills. Limits match Starstead Cloud's: 200 KB a skill, plain text files.
 export const SKILL_MAX_BYTES = 200 * 1024;
 export const STORE_PREFIX = 'skills/store-';
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -127,7 +127,7 @@ const safePath = (p) => typeof p === 'string' && p.length > 0 && p.length <= 200
 const SECRET_FILE = /(^|\/)(\.env(\..*)?|\.npmrc|\.netrc|id_(rsa|dsa|ecdsa|ed25519)|credentials(\.json)?|secrets?\.(json|ya?ml|toml|txt)|.*\.(pem|key|p12|pfx|keystore))$/i;
 const SECRET_SHAPES = [
     ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
-    ['a Cosmic Cloud token', /\bcck_[0-9a-f]{12}_[A-Za-z0-9_-]{20,}/],
+    ['a Starstead Cloud token', /\bcck_[0-9a-f]{12}_[A-Za-z0-9_-]{20,}/],
     ['a Stripe key', /\b[sr]k_(live|test)_[A-Za-z0-9]{16,}/],
     ['a Klaviyo private key', /\bpk_[0-9a-f]{30,}\b/],
     ['a Shopify token', /\bshp(at|ss|ca|pa)_[0-9a-fA-F]{24,}/],
@@ -194,7 +194,7 @@ export function readSkillDir(dir, slugOpt) {
     }
     return { slug, files, bytes };
 }
-// Turns the store's skills from Cosmic Cloud into files to install. A skill with an unsafe
+// Turns the store's skills from Starstead Cloud into files to install. A skill with an unsafe
 // path, a bad name or too much in it is skipped whole and named in `skipped`.
 export function accountSkillFiles(skills) {
     const files = {};

@@ -124,11 +124,11 @@ function runnerPath() {
   // dist/warehouse.js and src/warehouse.ts both sit one level below the package root.
   const here = dirname(fileURLToPath(import.meta.url))
   const path = join(here, '..', 'connectors', 'run.py')
-  if (!existsSync(path)) throw new CliError('The connector runner is missing from this install.', 'Reinstall Cosmic Lifecycle.', 'broken_install')
+  if (!existsSync(path)) throw new CliError('The connector runner is missing from this install.', 'Reinstall Starstead Lifecycle.', 'broken_install')
   return path
 }
 
-// Which uv to run. LIFECYCLE_UV_PATH names a bundled binary (the Cosmic AI app and Cosmic Cloud
+// Which uv to run. LIFECYCLE_UV_PATH names a bundled binary (the Starstead AI app and Starstead Cloud
 // ship one), so an owner never installs anything. uv downloads its own Python on first use.
 // Without it, uv is looked up on PATH. This package never ships uv itself.
 export function uvCommand(env: NodeJS.ProcessEnv = process.env): string {
@@ -152,7 +152,7 @@ export function uvAvailable(env: NodeJS.ProcessEnv = process.env) {
   }
 }
 
-const MISSING_UV_NEXT = 'In the Cosmic AI app this is built in: update the app. From a terminal: curl -LsSf https://astral.sh/uv/install.sh | sh, or set LIFECYCLE_UV_PATH to a uv binary.'
+const MISSING_UV_NEXT = 'In the Starstead AI app this is built in: update the app. From a terminal: curl -LsSf https://astral.sh/uv/install.sh | sh, or set LIFECYCLE_UV_PATH to a uv binary.'
 
 type Destination = { kind: 'postgres'; url_env: string } | { kind: 'duckdb'; path: string }
 
@@ -183,7 +183,7 @@ export function runRunner(job: Record<string, unknown>, env: Record<string, stri
   const args = ['run', '--quiet', '--no-project', '--python', PYTHON_VERSION, '--with', `dlt[postgres,duckdb]==${DLT_VERSION}`, 'python', runnerPath()]
   return new Promise((resolve, reject) => {
     // LOAD__DELETE_COMPLETED_JOBS: dlt otherwise keeps a copy of every loaded row in its working folder.
-    // RUNTIME__DLTHUB_TELEMETRY: dlt sends anonymous usage events by default; Cosmic turns that off.
+    // RUNTIME__DLTHUB_TELEMETRY: dlt sends anonymous usage events by default; Starstead turns that off.
     const child = spawn(uv, args, { env: { ...process.env, ...uvEnv(), ...env, RUNTIME__LOG_LEVEL: 'WARNING', LOAD__DELETE_COMPLETED_JOBS: 'true', RUNTIME__DLTHUB_TELEMETRY: 'false' }, stdio: ['pipe', 'pipe', opts.verbose ? 'inherit' : 'pipe'] })
     let out = ''
     let err = ''

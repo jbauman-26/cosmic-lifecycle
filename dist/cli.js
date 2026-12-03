@@ -84,7 +84,7 @@ import { existsSync, readdirSync, unlinkSync } from 'node:fs';
 // 0.18.0: `cosmic` is the short name; `lifecycle` and `cosmic-lifecycle` keep working. Help shows the name you typed.
 // 0.21.0: help says cosmic, unless the person typed lifecycle.
 const program = new Command(/(^|[\\/])lifecycle$/.test(process.argv[1] ?? '') ? 'lifecycle' : 'cosmic')
-    .description('Cosmic CLI: your marketing data, ready for your AI agent. Connects your ads, analytics, payments, email and CRM tools to a database you own, checks the numbers against your source of truth, and puts a trust line on every one. Works with Claude Code, Cursor and Codex over MCP. For founders, marketers, creators, agencies and stores. Free, no account. Read-only. Nothing sends.')
+    .description('Starstead CLI: your marketing data, ready for your AI agent. Connects your ads, analytics, payments, email and CRM tools to a database you own, checks the numbers against your source of truth, and puts a trust line on every one. Works with Claude Code, Cursor and Codex over MCP. For founders, marketers, creators, agencies and stores. Free, no account. Read-only. Nothing sends.')
     .version(VERSION)
     .option('--format <format>', 'text or json', 'text')
     .option('--workspace <name>', 'use a named workspace, such as one per agency client. Same as LIFECYCLE_WORKSPACE')
@@ -158,9 +158,9 @@ const migrateIfFree = async (db, name) => {
         lock();
     }
 };
-const CLOUD_FLAG = 'ask Cosmic Cloud instead of this machine. Needs cosmic login';
+const CLOUD_FLAG = 'ask Starstead Cloud instead of this machine. Needs cosmic login';
 const clock = (iso) => (iso ? iso.slice(0, 16).replace('T', ' ') : 'never');
-// Cosmic Cloud: sign in in the browser (or with a token for CI), then --cloud on a read command asks Cloud.
+// Starstead Cloud: sign in in the browser (or with a token for CI), then --cloud on a read command asks Cloud.
 // Saves the token (keychain, or a 0600 file where there is none) and the address, after Cloud accepts it.
 async function finishLogin(url, token, who = null) {
     const v = await verifiedCloudWorkspace(url, token);
@@ -169,14 +169,14 @@ async function finishLogin(url, token, who = null) {
     const tokenStorage = useKeychain() ? 'keychain' : 'file';
     const note = tokenStorage === 'file' ? `There is no keychain here, so the token is saved in ${credentialsPath()}, readable only by you.` : 'The token is in the keychain.';
     // The expiry comes from the same store reply that checked the token, so no extra call is made.
-    emit(format(), { loggedIn: true, url: v.url, store: v.store, email: who?.email ?? null, role: who?.role ?? null, connections: v.connections.length, tokenStorage, tokenFile: tokenStorage === 'file' ? credentialsPath() : null, tokenEnv: null, expiry: v.expiry, note }, () => [`Logged in to Cosmic Cloud${who?.email ? ` as ${who.email}` : ''}. Store: ${v.store.name}`, `Address: ${v.url}`, v.expiry.reported ? `Token: ${v.expiry.text}` : null, note, '', ...cloudNextSteps(v.url, v.store.id, v.connections)].filter((x) => x !== null).join('\n'));
+    emit(format(), { loggedIn: true, url: v.url, store: v.store, email: who?.email ?? null, role: who?.role ?? null, connections: v.connections.length, tokenStorage, tokenFile: tokenStorage === 'file' ? credentialsPath() : null, tokenEnv: null, expiry: v.expiry, note }, () => [`Logged in to Starstead Cloud${who?.email ? ` as ${who.email}` : ''}. Store: ${v.store.name}`, `Address: ${v.url}`, v.expiry.reported ? `Token: ${v.expiry.text}` : null, note, '', ...cloudNextSteps(v.url, v.store.id, v.connections)].filter((x) => x !== null).join('\n'));
 }
 // A browser can open here: a desktop session, not an SSH login.
 const canOpenBrowser = () => !process.env.SSH_CONNECTION && !process.env.SSH_TTY && (process.platform === 'darwin' || process.platform === 'win32' || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY));
 const deviceFile = () => join(ensureHome(), 'device-login.json');
-program.command('login').description('(beta) Sign this machine in to Cosmic Cloud in your browser. Cloud accounts are by invitation for now. The token is never printed')
-    .option('--url <cloud url>', `Cosmic Cloud address. Default: ${CLOUD_URL_ENV}, then the saved address, then the public one`)
-    .option('--token-env <VAR>', 'for CI and scripts: environment variable holding a token from Cosmic Cloud, Settings, Mac app access')
+program.command('login').description('(beta) Sign this machine in to Starstead Cloud in your browser. Cloud accounts are by invitation for now. The token is never printed')
+    .option('--url <cloud url>', `Starstead Cloud address. Default: ${CLOUD_URL_ENV}, then the saved address, then the public one`)
+    .option('--token-env <VAR>', 'for CI and scripts: environment variable holding a token from Starstead Cloud, Settings, Mac app access')
     .option('--no-browser', 'show the address and code without opening a browser')
     .option('--complete', 'finish a sign-in started with --format json or with no terminal')
     .action(run(async (opts) => {
@@ -213,11 +213,11 @@ program.command('login').description('(beta) Sign this machine in to Cosmic Clou
         saveJson(deviceFile(), 'interval', String(d.interval));
         saveJson(deviceFile(), 'expiresAt', String(expiresAt));
         const next = 'cosmic login --complete';
-        emit(format(), { loggedIn: false, waiting: true, verificationUri: d.verificationUri, verificationUriComplete: d.verificationUriComplete, userCode: d.userCode, expiresIn: d.expiresIn, next, nextStep: `Open ${d.verificationUri} in a browser, check the code ${d.userCode} matches, and allow it within ${minutes} minutes. Then run: ${next}`, waitlist: WAITLIST_URL }, () => [`Open this address in a browser: ${d.verificationUri}`, `Check the code matches: ${d.userCode}`, `Allow it within ${minutes} minutes, then run: ${next}`, `No account yet? Cosmic Cloud is by invitation for now: ${WAITLIST_URL}`].join('\n'));
+        emit(format(), { loggedIn: false, waiting: true, verificationUri: d.verificationUri, verificationUriComplete: d.verificationUriComplete, userCode: d.userCode, expiresIn: d.expiresIn, next, nextStep: `Open ${d.verificationUri} in a browser, check the code ${d.userCode} matches, and allow it within ${minutes} minutes. Then run: ${next}`, waitlist: WAITLIST_URL }, () => [`Open this address in a browser: ${d.verificationUri}`, `Check the code matches: ${d.userCode}`, `Allow it within ${minutes} minutes, then run: ${next}`, `No account yet? Starstead Cloud is by invitation for now: ${WAITLIST_URL}`].join('\n'));
         return;
     }
     const opened = opts.browser !== false && canOpenBrowser() && openUrl(d.verificationUriComplete);
-    console.log([`${opened ? 'Your browser should open. If it does not, open' : 'Open'} this address: ${d.verificationUri}`, `Check the code matches: ${d.userCode}`, 'Only allow it if you started this sign-in yourself.', `No account yet? Cosmic Cloud is by invitation for now: ${WAITLIST_URL}`, `Waiting for you to allow it (up to ${minutes} minutes)...`].join('\n'));
+    console.log([`${opened ? 'Your browser should open. If it does not, open' : 'Open'} this address: ${d.verificationUri}`, `Check the code matches: ${d.userCode}`, 'Only allow it if you started this sign-in yourself.', `No account yet? Starstead Cloud is by invitation for now: ${WAITLIST_URL}`, `Waiting for you to allow it (up to ${minutes} minutes)...`].join('\n'));
     const who = await waitForDeviceLogin(url, { deviceCode: d.deviceCode, interval: d.interval, expiresAt });
     await finishLogin(url, who.token, who);
 }));
@@ -231,7 +231,7 @@ const REVOKE_NOTE = (outcome, fromEnv) => {
         case 'not_supported':
             return 'This Cloud does not support revoking a token yet, so the old token may still work. Revoke it in Settings, Mac app access.';
         case 'mcp_only':
-            return 'That is an MCP token, which logout cannot revoke, so it may still work. End it on the MCP page in Cosmic Cloud.';
+            return 'That is an MCP token, which logout cannot revoke, so it may still work. End it on the MCP page in Starstead Cloud.';
         case 'no_address':
             return 'The token could not be revoked because no Cloud address was saved, so it may still work. Revoke it in Settings, Mac app access.';
         case 'failed':
@@ -239,7 +239,7 @@ const REVOKE_NOTE = (outcome, fromEnv) => {
             return `The token could not be revoked just now, so it may still work. Revoke it in Settings, Mac app access${fromEnv ? ', or run cosmic logout again' : ''}.`;
     }
 };
-program.command('logout').description('(beta) Sign this machine out of Cosmic Cloud: revoke the token on Cloud, then forget it and the address here').action(run(async () => {
+program.command('logout').description('(beta) Sign this machine out of Starstead Cloud: revoke the token on Cloud, then forget it and the address here').action(run(async () => {
     // 1. The token a --cloud command would use, and the address it may go to. A saved token with no saved
     //    address never goes to the public address.
     const token = cloudToken();
@@ -278,12 +278,12 @@ program.command('logout').description('(beta) Sign this machine out of Cosmic Cl
     const wasLoggedIn = removed || urlRemoved;
     // Logged out means no usable token remains, so a revoked environment token counts.
     const loggedOut = !envVar || revoked || alreadyInactive;
-    const head = !token && !wasLoggedIn ? 'This machine was not logged in to Cosmic Cloud. Nothing to remove.' : loggedOut ? 'Logged out of Cosmic Cloud.' : wasLoggedIn ? 'The saved token and address were removed.' : 'Nothing was saved on this machine.';
+    const head = !token && !wasLoggedIn ? 'This machine was not logged in to Starstead Cloud. Nothing to remove.' : loggedOut ? 'Logged out of Starstead Cloud.' : wasLoggedIn ? 'The saved token and address were removed.' : 'Nothing was saved on this machine.';
     emit(format(), { loggedOut, wasLoggedIn, tokenRemoved: removed, urlRemoved, revoked, alreadyInactive, revokeNote, tokenEnvStillSet: Boolean(envVar), note }, () => [[head, revokeNote].filter(Boolean).join(' '), note].filter(Boolean).join('\n'));
 }));
-program.command('whoami').description('(beta) Who this machine is signed in to Cosmic Cloud as, and at which address. Never shows the token').action(run(async () => {
+program.command('whoami').description('(beta) Who this machine is signed in to Starstead Cloud as, and at which address. Never shows the token').action(run(async () => {
     if (!loggedIn())
-        throw new CliError('Not signed in to Cosmic Cloud.', 'cosmic login', 'not_logged_in');
+        throw new CliError('Not signed in to Starstead Cloud.', 'cosmic login', 'not_logged_in');
     const client = new CloudClient();
     let me;
     try {
@@ -297,9 +297,9 @@ program.command('whoami').description('(beta) Who this machine is signed in to C
     }
     const str = (x, max = 120) => (typeof x === 'string' && x ? clean(x, max) : null);
     const r = { signedIn: true, url: client.url, tokenSource: cloudTokenSource(), email: str(me.person?.email, 200), name: str(me.person?.name), organization: str(me.organization?.name), store: me.store ? { id: str(me.store.id, 80), name: str(me.store.name) } : null, role: str(me.role_label ?? me.role, 40), expiry: tokenExpiry(me) };
-    emit(format(), r, () => [`Signed in to Cosmic Cloud${r.email ? ` as ${r.email}` : ''}${r.role ? ` (${r.role})` : ''}.`, r.store?.name ? `Store: ${r.store.name}${r.organization && r.organization !== r.store.name ? `, ${r.organization}` : ''}` : null, `Address: ${r.url}`, `Token: ${r.expiry.text}`].filter(Boolean).join('\n'));
+    emit(format(), r, () => [`Signed in to Starstead Cloud${r.email ? ` as ${r.email}` : ''}${r.role ? ` (${r.role})` : ''}.`, r.store?.name ? `Store: ${r.store.name}${r.organization && r.organization !== r.store.name ? `, ${r.organization}` : ''}` : null, `Address: ${r.url}`, `Token: ${r.expiry.text}`].filter(Boolean).join('\n'));
 }));
-const cloud = program.command('cloud').description('(beta) Cosmic Cloud: the hosted copy of this workspace. By invitation for now');
+const cloud = program.command('cloud').description('(beta) Starstead Cloud: the hosted copy of this workspace. By invitation for now');
 cloud.command('fivetran').description('Show Fivetran sync history and the setup page for this Cloud store').action(run(async () => {
     const client = new CloudClient();
     const result = await client.fivetran();
@@ -309,13 +309,13 @@ cloud.command('fivetran').description('Show Fivetran sync history and the setup 
         'Manage connections: ' + client.url + clean(result.setup_path),
     ].join('\n'));
 }));
-cloud.command('status').description('Whether this machine is logged in to Cosmic Cloud, which workspace, and what is connected there').action(run(async () => {
+cloud.command('status').description('Whether this machine is logged in to Starstead Cloud, which workspace, and what is connected there').action(run(async () => {
     const { url, source: urlSource } = cloudUrl();
     const tokenSource = cloudTokenSource();
     // A token with no address the owner chose is not logged in: it would not be sent anywhere.
     if (!loggedIn()) {
         const note = tokenSource === 'missing' ? null : `A token is saved, but no Cloud address is saved, so it is not used. Run cosmic login again, or set ${CLOUD_URL_ENV}.`;
-        emit(format(), { loggedIn: false, url, urlSource, tokenSource, note }, () => [`Not logged in to Cosmic Cloud.`, note, `Next: cosmic login`].filter(Boolean).join('\n'));
+        emit(format(), { loggedIn: false, url, urlSource, tokenSource, note }, () => [`Not logged in to Starstead Cloud.`, note, `Next: cosmic login`].filter(Boolean).join('\n'));
         return;
     }
     try {
@@ -323,7 +323,7 @@ cloud.command('status').description('Whether this machine is logged in to Cosmic
         const connections = (r.connections ?? []).map((c) => ({ source: c.source_id, name: clean(String(c.source_name ?? c.source_id), 80), status: c.status ?? null, statusCode: c.status_code ?? null, lastSuccessAt: c.last_success_at ?? null, freshness: c.freshness ?? null, nextSyncAt: c.next_sync_at ?? null }));
         const expiry = tokenExpiry(r);
         emit(format(), { loggedIn: true, reachable: true, url, urlSource, tokenSource, store: { id: r.store.id, name: clean(String(r.store.name), 120) }, contractVersion: r.contract_version ?? null, expiry, connections }, () => [
-            `Logged in to Cosmic Cloud. Store: ${clean(String(r.store.name), 120)}`,
+            `Logged in to Starstead Cloud. Store: ${clean(String(r.store.name), 120)}`,
             `Address: ${url} (${urlSource === 'env' ? CLOUD_URL_ENV : urlSource === 'config' ? 'saved by login' : 'the default'}). Token: from the ${tokenSource === 'env' ? 'environment' : tokenSource === 'file' ? 'credentials file' : 'keychain'}.`,
             `Token: ${expiry.text}`,
             ...connections.map((c) => `${String(c.status ?? 'unknown').padEnd(10)} ${c.name}, last good sync ${clock(c.lastSuccessAt)}${c.statusCode ? ` (${c.statusCode})` : ''}`),
@@ -333,7 +333,7 @@ cloud.command('status').description('Whether this machine is logged in to Cosmic
     catch (e) {
         if (!(e instanceof CliError))
             throw e;
-        emit(format(), { loggedIn: true, reachable: false, url, urlSource, tokenSource, error: e.message, code: e.code, next: e.next }, () => `A token is saved, but Cosmic Cloud could not be read: ${e.message}\nNext: ${e.next}`);
+        emit(format(), { loggedIn: true, reachable: false, url, urlSource, tokenSource, error: e.message, code: e.code, next: e.next }, () => `A token is saved, but Starstead Cloud could not be read: ${e.message}\nNext: ${e.next}`);
         process.exitCode = 1;
     }
 }));
@@ -580,7 +580,7 @@ export function storeKeyer() {
 program.command('sync').description('Pull fresh totals from connected sources, then reconcile')
     .option('--since <date>', 'start of the Klaviyo report window')
     .option('--only <source>', `sync only this built-in source: ${NATIVE.join(', ')} (repeatable, or a comma list)`, collectList)
-    .option('--cloud', 'start the sync on Cosmic Cloud instead of on this machine. It returns at once. Needs cosmic login')
+    .option('--cloud', 'start the sync on Starstead Cloud instead of on this machine. It returns at once. Needs cosmic login')
     .option('--export-wait <seconds>', 'for a large Shopify store, seconds to wait for its bulk export before leaving it for the next sync')
     .option('--full', 'for Shopify, read the whole order history now instead of only the orders changed since the last sync')
     .action(run(async (opts) => {
@@ -594,7 +594,7 @@ program.command('sync').description('Pull fresh totals from connected sources, t
         if (only) {
             const wanted = (await client.store()).connections.filter((c) => only.includes(c.source_id));
             if (!wanted.length)
-                throw new CliError(`Not connected on Cosmic Cloud: ${only.join(', ')}.`, 'cosmic sources list --cloud', 'not_connected');
+                throw new CliError(`Not connected on Starstead Cloud: ${only.join(', ')}.`, 'cosmic sources list --cloud', 'not_connected');
             r = { started: [], already_running: [] };
             for (const c of wanted) {
                 const one = await client.sync(c.id);
@@ -605,7 +605,7 @@ program.command('sync').description('Pull fresh totals from connected sources, t
         else {
             r = await client.sync();
         }
-        emit(format(), { cloud: true, started: r.started, alreadyRunning: r.already_running }, () => [`Cosmic Cloud started ${r.started.length} sync${r.started.length === 1 ? '' : 's'}${r.already_running.length ? `. ${r.already_running.length} already running` : ''}.`, 'It runs on Cloud and finishes on its own. Check it with: cosmic logs --cloud'].join('\n'));
+        emit(format(), { cloud: true, started: r.started, alreadyRunning: r.already_running }, () => [`Starstead Cloud started ${r.started.length} sync${r.started.length === 1 ? '' : 's'}${r.already_running.length ? `. ${r.already_running.length} already running` : ''}.`, 'It runs on Cloud and finishes on its own. Check it with: cosmic logs --cloud'].join('\n'));
         return;
     }
     await withWriteLock('sync', async () => {
@@ -943,8 +943,8 @@ program.command('schema').argument('[table]').description('List tables and colum
         const all = await new CloudClient().schema();
         const schemas = table ? all.schemas.map((s) => ({ ...s, tables: s.tables.filter((t) => t.name === table || `${s.name}.${t.name}` === table) })).filter((s) => s.tables.length) : all.schemas;
         if (table && !schemas.length)
-            throw new CliError(`Cosmic Cloud has no table ${table}.`, 'cosmic schema --cloud', 'unknown_table');
-        emit(format(), { cloud: true, schemas }, () => schemas.flatMap((s) => s.tables.map((t) => `${s.name}.${t.name}${typeof t.rows === 'number' ? ` (${t.rows} rows)` : ''}\n${t.columns.map((c) => `  ${c.name} ${c.type}${c.personal ? ' (personal)' : ''}`).join('\n')}`)).join('\n\n') || 'Cosmic Cloud holds no tables yet. Start a sync: cosmic sync --cloud');
+            throw new CliError(`Starstead Cloud has no table ${table}.`, 'cosmic schema --cloud', 'unknown_table');
+        emit(format(), { cloud: true, schemas }, () => schemas.flatMap((s) => s.tables.map((t) => `${s.name}.${t.name}${typeof t.rows === 'number' ? ` (${t.rows} rows)` : ''}\n${t.columns.map((c) => `  ${c.name} ${c.type}${c.personal ? ' (personal)' : ''}`).join('\n')}`)).join('\n\n') || 'Starstead Cloud holds no tables yet. Start a sync: cosmic sync --cloud');
         return;
     }
     const piped = pipelineSchemas();
@@ -1050,7 +1050,7 @@ const metrics = program.command('metrics').description('Verified metrics: the sa
 metrics.command('list').description('List the verified metrics for this workspace type, then the numbers the owner saved').option('--pack <name>', `a metric pack: ${[...WORKSPACE_TYPES, 'all'].join(', ')}. Default: this workspace's type`).option('--cloud', CLOUD_FLAG).action(run(async (opts) => {
     if (opts.cloud) {
         const m = await new CloudClient().metrics();
-        emit(format(), m, () => m.map((x) => (x.saved ? `${x.name}: ${x.title ?? x.name} (saved by the owner, not reviewed)` : `${x.name}: ${x.description ?? x.title ?? ''}${x.needs?.length ? ` (needs ${x.needs.join(', ')})` : ''}`)).join('\n') || 'Cosmic Cloud lists no metrics yet.');
+        emit(format(), m, () => m.map((x) => (x.saved ? `${x.name}: ${x.title ?? x.name} (saved by the owner, not reviewed)` : `${x.name}: ${x.description ?? x.title ?? ''}${x.needs?.length ? ` (needs ${x.needs.join(', ')})` : ''}`)).join('\n') || 'Starstead Cloud lists no metrics yet.');
         return;
     }
     const db = await openIfSetUp();
@@ -1133,7 +1133,7 @@ metrics.command('run').argument('<names...>').option('--days <n>', 'window in da
             results.push(await client.metric(n, days));
         const trust = results[0].trust ?? null;
         emit(format(), names.length === 1 ? results[0] : { metrics: results, trust }, () => [
-            trust?.line ?? 'Cosmic Cloud sent no trust line. Treat these numbers as unchecked.',
+            trust?.line ?? 'Starstead Cloud sent no trust line. Treat these numbers as unchecked.',
             ...results.map((r) => `${r.title ?? r.metric ?? r.name}${r.saved ? ' (saved by the owner)' : ''}, last ${r.days} days: ${r.value === null || r.value === undefined ? 'no data' : formatValue(r.unit, r.value)}${r.detail ? `. ${r.detail}` : ''}`),
             ...[...new Set(results.flatMap((r) => (Array.isArray(r.notes) ? r.notes : [])))],
         ].join('\n'));
@@ -1171,7 +1171,7 @@ metrics.command('candidates').description('Custom queries run more than once: ca
     }
 }));
 // Costs for contribution margin: the owner's own rates, plus Shopify unit costs.
-const costs = program.command('costs').description('Cost inputs for contribution margin, in costs.json, the file the Cosmic AI app writes: cost of goods, shipping, payment fees and ad spend');
+const costs = program.command('costs').description('Cost inputs for contribution margin, in costs.json, the file the Starstead AI app writes: cost of goods, shipping, payment fees and ad spend');
 costs.command('show').description('The cost inputs in costs.json, and how much of Shopify the cost sync has read').action(run(async () => {
     const c = readCosts();
     const db = await openDb();
@@ -1185,7 +1185,7 @@ costs.command('show').description('The cost inputs in costs.json, and how much o
         await db.close();
     }
 }));
-costs.command('set').argument('<key>', COST_KEYS.join(', ')).argument('<value>', 'such as USD, shopify, percent:35, per_order:6.50, none, 2.9, meta').description('Set one cost input in costs.json, the same file the Cosmic AI app writes').action(run(async (key, value) => {
+costs.command('set').argument('<key>', COST_KEYS.join(', ')).argument('<value>', 'such as USD, shopify, percent:35, per_order:6.50, none, 2.9, meta').description('Set one cost input in costs.json, the same file the Starstead AI app writes').action(run(async (key, value) => {
     const c = setCost(key, value);
     emit(format(), c, () => `Saved ${key}. cosmic costs show prints them all.`);
 }));
@@ -1246,7 +1246,7 @@ sources.command('list', { isDefault: true }).description('Which sources are conn
         throw new CliError(`Unknown sources command: ${unknown}.`, 'Use cosmic sources catalog, cosmic sources list or cosmic sources import NAME --csv FILE', 'bad_value');
     if (opts.cloud) {
         const r = (await new CloudClient().store()).connections.map((c) => ({ slug: c.source_id, name: c.source_name ?? c.source_id, connected: true, lastSync: c.last_success_at ?? null, lastStatus: c.status ?? null, statusCode: c.status_code ?? null, freshness: c.freshness ?? null, nextSync: c.next_sync_at ?? null, next: null }));
-        emit(format(), r, () => r.map((s) => `connected     ${s.name}, last good sync ${clock(s.lastSync)} (${s.lastStatus ?? 'unknown'}${s.statusCode ? `, ${s.statusCode}` : ''})`).join('\n') || 'No sources are connected on Cosmic Cloud yet.');
+        emit(format(), r, () => r.map((s) => `connected     ${s.name}, last good sync ${clock(s.lastSync)} (${s.lastStatus ?? 'unknown'}${s.statusCode ? `, ${s.statusCode}` : ''})`).join('\n') || 'No sources are connected on Starstead Cloud yet.');
         return;
     }
     let config = null;
@@ -1382,13 +1382,13 @@ const targets = (t) => {
         return [t];
     throw new CliError(`Unknown target ${t}.`, 'Use --target claude, cursor or all');
 };
-const skills = program.command('skills').description('Install kit skills into Claude Code and Cursor, and keep the workspace\'s own skills on Cosmic Cloud');
-withRegistry(skills.command('sync').description('Install or update /lifecycle and one /lifecycle:kits:<kit> skill per kit. When logged in to Cosmic Cloud, also the workspace\'s own skills'))
+const skills = program.command('skills').description('Install kit skills into Claude Code and Cursor, and keep the workspace\'s own skills on Starstead Cloud');
+withRegistry(skills.command('sync').description('Install or update /lifecycle and one /lifecycle:kits:<kit> skill per kit. When logged in to Starstead Cloud, also the workspace\'s own skills'))
     .option('--target <target>', 'claude, cursor or all. Default: claude, plus cursor when it is installed')
     .option('--dry-run', 'show what would change')
     .option('--force', 'overwrite files you edited')
     .action(run(async (opts) => {
-    // The store's own skills come from Cosmic Cloud. If Cloud cannot be asked, kits still sync and
+    // The store's own skills come from Starstead Cloud. If Cloud cannot be asked, kits still sync and
     // store skills already installed are left alone.
     let account;
     let info = { status: 'not_logged_in', skills: [], skipped: [] };
@@ -1404,26 +1404,26 @@ withRegistry(skills.command('sync').description('Install or update /lifecycle an
         }
     }
     const r = syncSkills(registry(opts), { targets: targets(opts.target), dryRun: opts.dryRun, force: opts.force, account }).map((t) => ({ ...t, account: info }));
-    emit(format(), r, () => r.map((t) => [`${t.target}: ${t.dir}`, `  ${opts.dryRun ? 'would write' : 'wrote'} ${t.written.length}, unchanged ${t.unchanged.length}, removed ${t.removed.length}`, ...t.kept.map((k) => `  kept your edit: ${k}`)].join('\n')).join('\n') + (info.status === 'ok' ? `\nStore skills from Cosmic Cloud: ${info.skills.join(', ') || 'none'}${info.skipped.length ? `. Skipped as unsafe: ${info.skipped.join(', ')}` : ''}` : '') + (opts.dryRun ? '\nNothing was written.' : '\nRestart Claude Code to load new skills.'));
+    emit(format(), r, () => r.map((t) => [`${t.target}: ${t.dir}`, `  ${opts.dryRun ? 'would write' : 'wrote'} ${t.written.length}, unchanged ${t.unchanged.length}, removed ${t.removed.length}`, ...t.kept.map((k) => `  kept your edit: ${k}`)].join('\n')).join('\n') + (info.status === 'ok' ? `\nStore skills from Starstead Cloud: ${info.skills.join(', ') || 'none'}${info.skipped.length ? `. Skipped as unsafe: ${info.skipped.join(', ')}` : ''}` : '') + (opts.dryRun ? '\nNothing was written.' : '\nRestart Claude Code to load new skills.'));
 }));
 skills.command('push').argument('<directory>', 'a folder with a SKILL.md at the top').option('--slug <name>', 'name to store it under. Default: the folder name')
-    .description('Save a skill folder to this workspace on Cosmic Cloud. At most 200 KB of text files. A file that looks like it holds a key is refused')
+    .description('Save a skill folder to this workspace on Starstead Cloud. At most 200 KB of text files. A file that looks like it holds a key is refused')
     .action(run(async (dir, opts) => {
     const s = readSkillDir(dir, opts.slug);
     await new CloudClient().putSkill(s.slug, s.files);
-    emit(format(), { slug: s.slug, pushed: true, files: s.files.map((f) => f.path), bytes: s.bytes }, () => `Pushed ${s.slug} to Cosmic Cloud: ${s.files.length} file${s.files.length === 1 ? '' : 's'}, ${Math.ceil(s.bytes / 1024)} KB.\nInstall it on a machine with: cosmic skills sync`);
+    emit(format(), { slug: s.slug, pushed: true, files: s.files.map((f) => f.path), bytes: s.bytes }, () => `Pushed ${s.slug} to Starstead Cloud: ${s.files.length} file${s.files.length === 1 ? '' : 's'}, ${Math.ceil(s.bytes / 1024)} KB.\nInstall it on a machine with: cosmic skills sync`);
 }));
-skills.command('delete').argument('<slug>').description('Delete one of the workspace\'s own skills from Cosmic Cloud').action(run(async (slug) => {
+skills.command('delete').argument('<slug>').description('Delete one of the workspace\'s own skills from Starstead Cloud').action(run(async (slug) => {
     assertSlug(slug);
     const client = new CloudClient();
     // Listing first tells "no such skill" apart from "Cloud does not have skills yet".
     if (!(await client.skills()).some((x) => x.slug === slug))
-        throw new CliError(`This workspace has no skill named ${slug} on Cosmic Cloud.`, 'cosmic skills status', 'unknown_skill');
+        throw new CliError(`This workspace has no skill named ${slug} on Starstead Cloud.`, 'cosmic skills status', 'unknown_skill');
     await client.deleteSkill(slug);
-    emit(format(), { slug, deleted: true }, () => `Deleted ${slug} from Cosmic Cloud.\nCopies installed on a machine are removed by its next cosmic skills sync.`);
+    emit(format(), { slug, deleted: true }, () => `Deleted ${slug} from Starstead Cloud.\nCopies installed on a machine are removed by its next cosmic skills sync.`);
 }));
-withRegistry(skills.command('status').description('Show installed skills and kits not installed yet. When logged in to Cosmic Cloud, also the workspace\'s own skills there')).action(run(async (opts) => {
-    // What the store keeps on Cosmic Cloud, beside what is installed here. Status never fails because Cloud did.
+withRegistry(skills.command('status').description('Show installed skills and kits not installed yet. When logged in to Starstead Cloud, also the workspace\'s own skills there')).action(run(async (opts) => {
+    // What the store keeps on Starstead Cloud, beside what is installed here. Status never fails because Cloud did.
     let onCloud = { status: 'not_logged_in', skills: [] };
     if (loggedIn()) {
         try {
@@ -1434,7 +1434,7 @@ withRegistry(skills.command('status').description('Show installed skills and kit
         }
     }
     const r = skillsStatus(registry(opts)).map((t) => ({ ...t, account: onCloud }));
-    emit(format(), r, () => (onCloud.status === 'ok' ? `On Cosmic Cloud: ${onCloud.skills.join(', ') || 'no workspace skills'}\n` : '') + r.map((t) => `${t.target}: ${t.installed ? `installed (${t.installedVersion}), kits: ${t.kits.join(', ') || 'none'}${t.storeSkills.length ? `, store skills: ${t.storeSkills.join(', ')}` : ''}` : 'not installed'}${t.installed && t.newKits.length ? `\n  new: ${t.newKits.join(', ')}. Run cosmic skills sync` : ''}`).join('\n'));
+    emit(format(), r, () => (onCloud.status === 'ok' ? `On Starstead Cloud: ${onCloud.skills.join(', ') || 'no workspace skills'}\n` : '') + r.map((t) => `${t.target}: ${t.installed ? `installed (${t.installedVersion}), kits: ${t.kits.join(', ') || 'none'}${t.storeSkills.length ? `, store skills: ${t.storeSkills.join(', ')}` : ''}` : 'not installed'}${t.installed && t.newKits.length ? `\n  new: ${t.newKits.join(', ')}. Run cosmic skills sync` : ''}`).join('\n'));
 }));
 skills.command('uninstall').description('Remove the skills this CLI installed. Files you edited are kept').option('--target <target>', 'claude, cursor or all', 'all').action(run(async (opts) => {
     const r = uninstallSkills(targets(opts.target));
@@ -1507,8 +1507,8 @@ jobs.command('run').description('Start the daily sync now').option('--repo <owne
     const r = deployRun(opts.repo ?? readConfig().deploy?.repo);
     emit(format(), r, () => `Started a sync in ${r.repo}. Check it with cosmic jobs list`);
 }));
-program.command('logs').description('Recent sync runs on this machine. --cloud shows the runs on Cosmic Cloud, --actions the last GitHub Actions log, --follow waits for a running one')
-    .option('--cloud', 'recent sync runs on Cosmic Cloud. When not logged in, the same as --actions, as before 0.13.0')
+program.command('logs').description('Recent sync runs on this machine. --cloud shows the runs on Starstead Cloud, --actions the last GitHub Actions log, --follow waits for a running one')
+    .option('--cloud', 'recent sync runs on Starstead Cloud. When not logged in, the same as --actions, as before 0.13.0')
     .option('--actions', 'show the log of the last daily sync in GitHub Actions')
     .option('--follow', 'wait for the daily sync that is running in GitHub Actions to finish, then show its log')
     .option('--limit <n>', 'runs to show', '10')
@@ -1528,11 +1528,11 @@ program.command('logs').description('Recent sync runs on this machine. --cloud s
         if (!Number.isInteger(limit) || limit < 1 || limit > 200)
             throw new CliError('Use a limit from 1 to 200.', 'cosmic logs --cloud --limit 20', 'bad_value');
         const runs = (await new CloudClient().runs(limit)).map((r) => ({ source: String(r.source_id ?? r.source ?? ''), status: String(r.status ?? ''), rows: Number(r.rows ?? 0), startedAt: r.started_at ?? null, finishedAt: r.finished_at ?? null, detail: null, code: r.code ?? null }));
-        emit(format(), runs, () => (runs.length ? runs.map((r) => `${clock(r.startedAt)}  ${r.source.padEnd(8)} ${r.status.padEnd(8)} ${r.rows} rows${r.code ? ` (${r.code})` : ''}`).join('\n') : 'Nothing has synced on Cosmic Cloud yet. Start one: cosmic sync --cloud'));
+        emit(format(), runs, () => (runs.length ? runs.map((r) => `${clock(r.startedAt)}  ${r.source.padEnd(8)} ${r.status.padEnd(8)} ${r.rows} rows${r.code ? ` (${r.code})` : ''}`).join('\n') : 'Nothing has synced on Starstead Cloud yet. Start one: cosmic sync --cloud'));
         return;
     }
     if (opts.cloud && !opts.actions && !opts.follow && !opts.repo && format() === 'text')
-        console.error('Not logged in to Cosmic Cloud, so this is the GitHub Actions log. Its own flag is now --actions.');
+        console.error('Not logged in to Starstead Cloud, so this is the GitHub Actions log. Its own flag is now --actions.');
     if (opts.cloud || opts.actions || opts.follow) {
         const r = deployLogs(opts.repo ?? readConfig().deploy?.repo, 60, followed);
         emit(format(), r, () => `${r.run.url}\n${r.log}`);
@@ -1605,7 +1605,7 @@ program.command('dashboard').description('Write one local HTML page: trust line,
     }
 }));
 // Tools: read-only Klaviyo and Shopify calls on your own keys. No credits, no middleman.
-// When logged in to Cosmic Cloud, each run's record (never its output, never a key) is also sent there.
+// When logged in to Starstead Cloud, each run's record (never its output, never a key) is also sent there.
 // That is best effort: whatever happens to it, the run itself is not affected.
 const postRunToCloud = async (r) => {
     try {
@@ -1713,7 +1713,7 @@ program.command('exec').argument('<command...>').description('Run a command with
     const env = { ...process.env };
     const provided = [];
     for (const name of ALL_SECRETS) {
-        // The Cosmic Cloud token signs in as the store. A script gets the source keys. This one is not added.
+        // The Starstead Cloud token signs in as the store. A script gets the source keys. This one is not added.
         if (name === 'cloud-token')
             continue;
         const v = getSecret(name);

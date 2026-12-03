@@ -10,7 +10,7 @@ import type { RawOrder } from './sources/shopify.js'
 // and per customer, the month of the first order. Nothing else.
 //
 // The scrambled id is HMAC-SHA256 of Shopify's id with a random key that belongs to this store and is kept
-// outside the database: in the macOS keychain, the Cosmic AI app's keychain, or Cosmic Cloud's encrypted
+// outside the database: in the macOS keychain, the Starstead AI app's keychain, or Starstead Cloud's encrypted
 // secrets, and handed to the CLI as LIFECYCLE_SHOPIFY_CUSTOMER_KEY. Without the key the ids cannot be turned
 // back into Shopify ids or matched with any other store's. The raw Shopify ids never reach the database, and
 // neither does the key. Names, emails, phones and addresses are never asked for.

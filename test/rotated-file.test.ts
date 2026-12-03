@@ -8,7 +8,7 @@ import { envName, keepRotated } from '../src/secrets.js'
 import { writeConfig } from '../src/config.js'
 
 // LIFECYCLE_ROTATED_FILE hands a rotated sign-in back to a host that keeps keys in the environment
-// only (Cosmic Cloud). These tests run without a keychain, as Cloud does, unless a test says otherwise.
+// only (Starstead Cloud). These tests run without a keychain, as Cloud does, unless a test says otherwise.
 const NEW_PIN = 'pinr_rotated_5f0c1e'
 const NEW_MS = 'M.R3_rotated_9a7b2d'
 

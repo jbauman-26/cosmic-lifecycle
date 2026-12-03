@@ -269,7 +269,7 @@ export type VerdictOptions = { now?: number; tolerances?: Tolerances; workspace?
 
 /**
  * The verdict for one workspace and one month. The workspace is the one this process has open (the
- * --workspace flag or LIFECYCLE_WORKSPACE). `opts` exists for tests only; the CLI and Cosmic Cloud pass none
+ * --workspace flag or LIFECYCLE_WORKSPACE). `opts` exists for tests only; the CLI and Starstead Cloud pass none
  * (Cloud names a store's connected sources in config.json, which connectedNow reads). Runs reconcile, so the stored check results are refreshed as `cosmic reconcile` would.
  */
 export async function verdictFor(db: Db, period: string, opts: VerdictOptions = {}): Promise<Verdict> {

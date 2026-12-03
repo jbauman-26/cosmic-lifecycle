@@ -6,7 +6,7 @@
     {
       "name": "api_key",
       "label": "Loox API secret key",
-      "help": "Needs the Loox Convert or Unlimited plan. In the Loox admin open Settings > API Keys and click Generate new key, named Cosmic Lifecycle. Copy the key right away; Loox hashes it and will not show it again (up to 5 keys per store; revoke and regenerate if lost). The Loox API is read-only, so the key cannot change reviews, but it does expose reviewer emails, so store it as a secret."
+      "help": "Needs the Loox Convert or Unlimited plan. In the Loox admin open Settings > API Keys and click Generate new key, named Starstead Lifecycle. Copy the key right away; Loox hashes it and will not show it again (up to 5 keys per store; revoke and regenerate if lost). The Loox API is read-only, so the key cannot change reviews, but it does expose reviewer emails, so store it as a secret."
     }
   ],
   "params": [

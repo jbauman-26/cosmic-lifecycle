@@ -27,7 +27,7 @@ const Config = z
     registry: z.object({ uri: z.string() }).partial().optional(),
     deploy: z.object({ repo: z.string() }).partial().optional(),
     update: z.object({ check: z.boolean() }).partial().optional(),
-    // Where Cosmic Cloud lives. The store token is in the keychain, never here.
+    // Where Starstead Cloud lives. The store token is in the keychain, never here.
     cloud: z.object({ url: z.string() }).partial().optional(),
     // 0.19.0: Stripe or Shopify read from tables a person's own Fivetran or Airbyte loads. The database URL
     // stays in the environment variable named here, never in this file.
@@ -100,7 +100,7 @@ export const SETTINGS = {
                 throw new CliError('Use true or false.', 'cosmic config set update.check false', 'bad_value');
             return v === 'true';
         } },
-    'cloud.url': { description: 'Cosmic Cloud address. cosmic login sets it', parse: (v) => {
+    'cloud.url': { description: 'Starstead Cloud address. cosmic login sets it', parse: (v) => {
             let u = null;
             try {
                 u = new URL(v);
