@@ -182,6 +182,14 @@ export function getSecret(name: SecretName): string | undefined {
   return res.status === 0 ? res.stdout.trim() : undefined
 }
 
+// The copy saved on this machine (keychain or credentials file), ignoring the environment. Logout uses it to
+// tell whether the saved token is a different one from the token in the environment.
+export function getSavedSecret(name: SecretName): string | undefined {
+  if (!useKeychain()) return fromFile(name)
+  const res = spawnSync('security', ['find-generic-password', '-s', service(), '-a', name, '-w'], { encoding: 'utf8' })
+  return res.status === 0 ? res.stdout.trim() : undefined
+}
+
 // Warehouse sources keep one keychain entry per credential field, named
 // src:<slug>:<field>. The environment variable LIFECYCLE_SRC_<SLUG>_<FIELD>
 // wins, so CI and other machines work without a keychain.

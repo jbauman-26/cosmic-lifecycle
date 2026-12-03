@@ -335,7 +335,7 @@ Cosmic Cloud is the hosted copy of a store. Logging in is optional. With it, `--
 
 ```sh
 cosmic login                                   # shows an address and a code, opens your browser; allow it there
-cosmic whoami                                  # who is signed in, and to which address
+cosmic whoami                                  # who is signed in, at which address, and when the token expires
 cosmic cloud status                            # source health, a next command and the browser tutorial
 cosmic query "select * from fact_orders_daily limit 5" --cloud
 cosmic schema --cloud
@@ -345,7 +345,7 @@ cosmic sync --cloud                            # starts it on Cloud and returns 
 cosmic logs --cloud                            # recent runs on Cloud
 cosmic skills push ./my-skill                  # a folder with a SKILL.md, text only, 200 KB at most
 cosmic skills delete my-skill
-cosmic logout
+cosmic logout                                  # revokes the token on Cloud, then forgets it here
 ```
 
 - The token is never printed. It goes in the keychain, or, with no keychain (Linux, Windows), in `credentials.json` in the Cosmic folder, readable only by you. Agents: with no terminal or with `--format json`, `cosmic login` prints the address, code and next step as JSON; run `cosmic login --complete` once it is allowed.

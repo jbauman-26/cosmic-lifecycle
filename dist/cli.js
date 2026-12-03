@@ -42,7 +42,7 @@ import { startMcp } from './mcp.js';
 import { DEMO_BANNER, DEMO_TYPES, demoFor, runDemo, runTypeDemo } from './demo.js';
 import { deploy, deployLogs, deployPlan, deployRun, deployRunById, deployStatus, followRun, warehouseSecrets, writeProject } from './deploy.js';
 import { defaultOf, getSetting, listSettings, setSetting, unsetSetting } from './config.js';
-import { credentialsPath, deleteSecret, readJson, saveJson, secretStatus, setSecret, useKeychain, SECRET_NAMES } from './secrets.js';
+import { COSMIC_CLOUD_TOKEN_ENV, credentialsPath, deleteSecret, getSavedSecret, readJson, saveJson, secretStatus, setSecret, useKeychain, SECRET_NAMES } from './secrets.js';
 import { buildDashboard, dashboardHtml } from './dashboard.js';
 import { SECRET_FOR, checklistLines, loadChecklist } from './checklist.js';
 import { checkForUpdate, UPDATE_HINT } from './update.js';
@@ -70,7 +70,7 @@ import { READINESS_LEGEND } from './warehouse-catalog.js';
 import { randomUUID } from 'node:crypto';
 import { NATIVE, chooseSources, disconnectNative, isNative, parseOnly } from './native.js';
 import { cloudNextSteps } from './cloud-start.js';
-import { CLOUD_TOKEN_ENV, CLOUD_URL_ENV, WAITLIST_URL, CloudClient, clean, cloudTokenSource, cloudUrl, isNotBuilt, loggedIn, normalizeCloudUrl, startDeviceLogin, verifiedCloudWorkspace, waitForDeviceLogin } from './cloud.js';
+import { CLOUD_TOKEN_ENV, CLOUD_URL_ENV, WAITLIST_URL, CloudClient, chosenCloudUrl, clean, cloudToken, cloudTokenSource, cloudUrl, isNotBuilt, loggedIn, normalizeCloudUrl, startDeviceLogin, tokenExpiry, verifiedCloudWorkspace, waitForDeviceLogin } from './cloud.js';
 import { assertReadOnlySql } from './query.js';
 import { clickhouseColumns, clickhouseQuery, clickhouseRun, clickhouseTables, requireClickhouse } from './clickhouse.js';
 import { readCosts, setCost, setProductCosts, writeCosts, costsPath, COST_KEYS } from './costs.js';
@@ -168,7 +168,8 @@ async function finishLogin(url, token, who = null) {
     setSetting('cloud.url', v.url);
     const tokenStorage = useKeychain() ? 'keychain' : 'file';
     const note = tokenStorage === 'file' ? `There is no keychain here, so the token is saved in ${credentialsPath()}, readable only by you.` : 'The token is in the keychain.';
-    emit(format(), { loggedIn: true, url: v.url, store: v.store, email: who?.email ?? null, role: who?.role ?? null, connections: v.connections.length, tokenStorage, tokenFile: tokenStorage === 'file' ? credentialsPath() : null, tokenEnv: null, note }, () => [`Logged in to Cosmic Cloud${who?.email ? ` as ${who.email}` : ''}. Store: ${v.store.name}`, `Address: ${v.url}`, note, '', ...cloudNextSteps(v.url, v.store.id, v.connections)].join('\n'));
+    // The expiry comes from the same store reply that checked the token, so no extra call is made.
+    emit(format(), { loggedIn: true, url: v.url, store: v.store, email: who?.email ?? null, role: who?.role ?? null, connections: v.connections.length, tokenStorage, tokenFile: tokenStorage === 'file' ? credentialsPath() : null, tokenEnv: null, expiry: v.expiry, note }, () => [`Logged in to Cosmic Cloud${who?.email ? ` as ${who.email}` : ''}. Store: ${v.store.name}`, `Address: ${v.url}`, v.expiry.reported ? `Token: ${v.expiry.text}` : null, note, '', ...cloudNextSteps(v.url, v.store.id, v.connections)].filter((x) => x !== null).join('\n'));
 }
 // A browser can open here: a desktop session, not an SSH login.
 const canOpenBrowser = () => !process.env.SSH_CONNECTION && !process.env.SSH_TTY && (process.platform === 'darwin' || process.platform === 'win32' || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY));
@@ -220,20 +221,65 @@ program.command('login').description('(beta) Sign this machine in to Cosmic Clou
     const who = await waitForDeviceLogin(url, { deviceCode: d.deviceCode, interval: d.interval, expiresAt });
     await finishLogin(url, who.token, who);
 }));
-program.command('logout').description('(beta) Forget the Cosmic Cloud token and address on this machine').action(run(async () => {
-    // Removes the copy on this machine only. Revoking it on Cosmic Cloud needs a Cloud route that does not exist yet.
+// What logout says about the revoke, one sentence per outcome. Only a 204 from Cloud is reported as revoked.
+const REVOKE_NOTE = (outcome, fromEnv) => {
+    switch (outcome) {
+        case 'revoked':
+            return 'The token was revoked, so it cannot be used anywhere.';
+        case 'already_inactive':
+            return 'That token was already not valid.';
+        case 'not_supported':
+            return 'This Cloud does not support revoking a token yet, so the old token may still work. Revoke it in Settings, Mac app access.';
+        case 'mcp_only':
+            return 'That is an MCP token, which logout cannot revoke, so it may still work. End it on the MCP page in Cosmic Cloud.';
+        case 'no_address':
+            return 'The token could not be revoked because no Cloud address was saved, so it may still work. Revoke it in Settings, Mac app access.';
+        case 'failed':
+            // A saved token is gone after this command, so running logout again could not revoke it.
+            return `The token could not be revoked just now, so it may still work. Revoke it in Settings, Mac app access${fromEnv ? ', or run cosmic logout again' : ''}.`;
+    }
+};
+program.command('logout').description('(beta) Sign this machine out of Cosmic Cloud: revoke the token on Cloud, then forget it and the address here').action(run(async () => {
+    // 1. The token a --cloud command would use, and the address it may go to. A saved token with no saved
+    //    address never goes to the public address.
+    const token = cloudToken();
+    const envVar = process.env[COSMIC_CLOUD_TOKEN_ENV] ? COSMIC_CLOUD_TOKEN_ENV : process.env[CLOUD_TOKEN_ENV] ? CLOUD_TOKEN_ENV : null;
+    const address = token ? chosenCloudUrl() : null;
+    const saved = envVar ? getSavedSecret('cloud-token') : undefined;
+    // 2. Ask Cloud to revoke it: one DELETE /api/v1/token, 5 seconds at most, never retried.
+    let outcome = null;
+    if (token && !address)
+        outcome = 'no_address';
+    else if (token && address) {
+        try {
+            outcome = await new CloudClient({ url: address, token }).revokeToken();
+        }
+        catch {
+            // A token or address the client refuses was never sent anywhere.
+            outcome = 'failed';
+        }
+    }
+    // 3. Remove the saved token and the saved address, whatever Cloud answered. This never depends on the network.
     const removed = deleteSecret('cloud-token').removed;
     let urlRemoved = false;
     if (getSetting('cloud.url') !== undefined) {
         unsetSetting('cloud.url');
         urlRemoved = true;
     }
-    const envVar = process.env.COSMIC_CLOUD_TOKEN ? 'COSMIC_CLOUD_TOKEN' : process.env[CLOUD_TOKEN_ENV] ? CLOUD_TOKEN_ENV : null;
-    const note = envVar ? `${envVar} is still set in this environment, so --cloud commands still use it until you unset it.` : null;
+    // 4. Say what happened. Exit 0 in every case: the local copy is gone.
+    const revoked = outcome === 'revoked';
+    const alreadyInactive = outcome === 'already_inactive';
+    const revokeNote = outcome ? REVOKE_NOTE(outcome, Boolean(envVar)) : null;
+    const envNote = !envVar ? null : revoked ? `${envVar} still holds that token. It is now revoked, so unset the variable: unset ${envVar}` : alreadyInactive ? `${envVar} still holds that token, which is not valid. Unset the variable: unset ${envVar}` : `${envVar} is still set in this environment, so --cloud commands still use it until you unset it.`;
+    // The environment token was the one revoked. A different saved one is removed here, but not revoked.
+    const otherSaved = saved && saved !== token ? 'A different token was also saved on this machine. It was removed here but not revoked: revoke it in Settings, Mac app access.' : null;
+    const note = [envNote, otherSaved].filter(Boolean).join(' ') || null;
     // FU-10: say so plainly when there was nothing to forget, instead of "Logged out".
     const wasLoggedIn = removed || urlRemoved;
-    const head = envVar ? 'The saved token and address were removed.' : wasLoggedIn ? 'Logged out of Cosmic Cloud.' : 'This machine was not logged in to Cosmic Cloud. Nothing to remove.';
-    emit(format(), { loggedOut: !envVar, wasLoggedIn, tokenRemoved: removed, urlRemoved, note }, () => [head, note, wasLoggedIn ? 'To stop the token working everywhere, revoke it in Cosmic Cloud under Settings.' : null].filter(Boolean).join('\n'));
+    // Logged out means no usable token remains, so a revoked environment token counts.
+    const loggedOut = !envVar || revoked || alreadyInactive;
+    const head = !token && !wasLoggedIn ? 'This machine was not logged in to Cosmic Cloud. Nothing to remove.' : loggedOut ? 'Logged out of Cosmic Cloud.' : wasLoggedIn ? 'The saved token and address were removed.' : 'Nothing was saved on this machine.';
+    emit(format(), { loggedOut, wasLoggedIn, tokenRemoved: removed, urlRemoved, revoked, alreadyInactive, revokeNote, tokenEnvStillSet: Boolean(envVar), note }, () => [[head, revokeNote].filter(Boolean).join(' '), note].filter(Boolean).join('\n'));
 }));
 program.command('whoami').description('(beta) Who this machine is signed in to Cosmic Cloud as, and at which address. Never shows the token').action(run(async () => {
     if (!loggedIn())
@@ -246,11 +292,12 @@ program.command('whoami').description('(beta) Who this machine is signed in to C
     catch (e) {
         if (!isNotBuilt(e))
             throw e;
-        me = { store: (await client.store()).store };
+        const s = await client.store();
+        me = { store: s.store, token: s.token };
     }
     const str = (x, max = 120) => (typeof x === 'string' && x ? clean(x, max) : null);
-    const r = { signedIn: true, url: client.url, tokenSource: cloudTokenSource(), email: str(me.person?.email, 200), name: str(me.person?.name), organization: str(me.organization?.name), store: me.store ? { id: str(me.store.id, 80), name: str(me.store.name) } : null, role: str(me.role_label ?? me.role, 40) };
-    emit(format(), r, () => [`Signed in to Cosmic Cloud${r.email ? ` as ${r.email}` : ''}${r.role ? ` (${r.role})` : ''}.`, r.store?.name ? `Store: ${r.store.name}${r.organization && r.organization !== r.store.name ? `, ${r.organization}` : ''}` : null, `Address: ${r.url}`].filter(Boolean).join('\n'));
+    const r = { signedIn: true, url: client.url, tokenSource: cloudTokenSource(), email: str(me.person?.email, 200), name: str(me.person?.name), organization: str(me.organization?.name), store: me.store ? { id: str(me.store.id, 80), name: str(me.store.name) } : null, role: str(me.role_label ?? me.role, 40), expiry: tokenExpiry(me) };
+    emit(format(), r, () => [`Signed in to Cosmic Cloud${r.email ? ` as ${r.email}` : ''}${r.role ? ` (${r.role})` : ''}.`, r.store?.name ? `Store: ${r.store.name}${r.organization && r.organization !== r.store.name ? `, ${r.organization}` : ''}` : null, `Address: ${r.url}`, `Token: ${r.expiry.text}`].filter(Boolean).join('\n'));
 }));
 const cloud = program.command('cloud').description('(beta) Cosmic Cloud: the hosted copy of this workspace. By invitation for now');
 cloud.command('fivetran').description('Show Fivetran sync history and the setup page for this Cloud store').action(run(async () => {
@@ -274,9 +321,11 @@ cloud.command('status').description('Whether this machine is logged in to Cosmic
     try {
         const r = await new CloudClient().store();
         const connections = (r.connections ?? []).map((c) => ({ source: c.source_id, name: clean(String(c.source_name ?? c.source_id), 80), status: c.status ?? null, statusCode: c.status_code ?? null, lastSuccessAt: c.last_success_at ?? null, freshness: c.freshness ?? null, nextSyncAt: c.next_sync_at ?? null }));
-        emit(format(), { loggedIn: true, reachable: true, url, urlSource, tokenSource, store: { id: r.store.id, name: clean(String(r.store.name), 120) }, contractVersion: r.contract_version ?? null, connections }, () => [
+        const expiry = tokenExpiry(r);
+        emit(format(), { loggedIn: true, reachable: true, url, urlSource, tokenSource, store: { id: r.store.id, name: clean(String(r.store.name), 120) }, contractVersion: r.contract_version ?? null, expiry, connections }, () => [
             `Logged in to Cosmic Cloud. Store: ${clean(String(r.store.name), 120)}`,
             `Address: ${url} (${urlSource === 'env' ? CLOUD_URL_ENV : urlSource === 'config' ? 'saved by login' : 'the default'}). Token: from the ${tokenSource === 'env' ? 'environment' : tokenSource === 'file' ? 'credentials file' : 'keychain'}.`,
+            `Token: ${expiry.text}`,
             ...connections.map((c) => `${String(c.status ?? 'unknown').padEnd(10)} ${c.name}, last good sync ${clock(c.lastSuccessAt)}${c.statusCode ? ` (${c.statusCode})` : ''}`),
             '', ...cloudNextSteps(url, r.store.id, r.connections ?? []),
         ].join('\n'));

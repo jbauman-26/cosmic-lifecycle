@@ -538,8 +538,11 @@ Log in:
   sign-in is allowed. The code runs out after 10 minutes.
   cosmic whoami shows who is signed in and to which address, and exits 1 when
   signed out. cosmic cloud status shows the store, where the token comes from,
-  and each connection on Cloud. cosmic logout forgets the token and the address
-  on this machine. To stop a token working everywhere, revoke it in Cloud.
+  when it expires, and each connection on Cloud. whoami and cloud status warn
+  when 14 days or fewer are left: run cosmic login to renew it. cosmic logout
+  asks Cloud to revoke the token (one request, 5 seconds at most), then forgets
+  the token and the address on this machine whatever Cloud answered. When Cloud
+  could not revoke it, logout says so: revoke it in Settings, Mac app access.
 
 For CI and scripts:
     COSMIC_CLOUD_TOKEN      the workspace token, from Cosmic Cloud, Settings, Mac
@@ -903,7 +906,7 @@ Error codes (the "code" field with --format json, and in cosmic logs):
   bad_metric       A saved metric must be one SELECT that returns one row with one number.
   bad_schema       LIFECYCLE_DB_SCHEMA is not a plain schema name.
   not_logged_in    A Cosmic Cloud command ran with no workspace token, or a saved token with no saved address. cosmic login.
-  unauthorized     Cosmic Cloud refused the workspace token. Create a new one in Cloud, then log in again.
+  unauthorized     Cosmic Cloud refused the sign-in token: it has expired or was revoked. Run cosmic login.
   not_built        Cosmic Cloud does not have that route yet, or a source has no connector yet. Run it without --cloud.
   cloud_unreachable  Cosmic Cloud did not answer. Check the network and cosmic cloud status.
   cloud_error      Cosmic Cloud answered with something this CLI does not understand. Try again in a moment.

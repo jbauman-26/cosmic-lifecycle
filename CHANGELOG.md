@@ -2,6 +2,20 @@
 
 Every release of Cosmic Lifecycle from 0.13.0 on. Earlier releases are described in their GitHub release notes.
 
+## Unreleased
+
+Sign-in hardening, the CLI half of queue items 141, 142 and 143. Each part works against an older Cosmic Cloud that does not have the matching server change yet.
+
+### Added
+
+- **When your sign-in ends.** `cosmic whoami`, `cosmic cloud status` and `cosmic login` show when the Cloud token expires, as a date in this machine's time zone, for example `Expires 2027-02-28`. With 14 days or fewer left they add `Run cosmic login to renew it.` The number of days comes from Cloud, never from this machine's clock. JSON output has a new `expiry` object (`reported`, `expiresAt`, `date`, `daysLeft`, `renewSoon`, `text`). An older Cloud that does not report it shows `Expiry not reported by this Cloud`.
+
+### Changed
+
+- **`cosmic logout` revokes the token on Cosmic Cloud.** It sends one `DELETE /api/v1/token` (5 seconds at most, never retried), then removes the saved token and address whatever Cloud answered, and exits 0. It says plainly what happened: revoked; already not valid; this Cloud cannot revoke yet (revoke it in Settings, Mac app access); or it could not be reached, so the token may still work. A saved token with no saved address is removed without any request, and is never sent to the public address. A token in `COSMIC_CLOUD_TOKEN` or `LIFECYCLE_CLOUD_TOKEN` is revoked too, and logout says to unset the variable. JSON adds `revoked`, `alreadyInactive`, `revokeNote` and `tokenEnvStillSet`; `loggedOut` is now true when no usable token remains, including a revoked environment token.
+- A 401 from Cosmic Cloud now says `Cosmic Cloud refused the sign-in token. It has expired or was revoked.` The code is still `unauthorized`, the next step is `cosmic login`, and the token is never printed.
+- **Rate limits on sign-in.** When Cloud refuses to start a sign-in because of too many attempts, `cosmic login` says how long Cloud asked you to wait (`Retry-After`), for example `Wait 42 seconds, then run cosmic login again.` The code is still `rate_limited`. An older Cloud without that header gets `Wait up to an hour`. A 429 while waiting for the browser is still treated as a request to slow down: one check, then 5 seconds more between checks, never a tight loop. No rate-limit message shows the device code, the token or an email address.
+
 ## 0.24.0 (2026-11-30)
 
 Fixes from the 2026-11-30 audit of what a new user sees and of the CLI's safety.
