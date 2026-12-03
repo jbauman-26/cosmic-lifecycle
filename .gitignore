@@ -7,3 +7,5 @@ spike
 winback-plan.json
 __pycache__
 *.pyc
+mcpb/stage
+mcpb/out
