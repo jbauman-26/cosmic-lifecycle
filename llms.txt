@@ -21,7 +21,7 @@ Everything below is for your AI agent.
 
 # Starstead CLI: agent setup playbook
 
-This is the setup guide for any coding or chat agent installing Starstead CLI (npm package cosmic-lifecycle, command cosmic or lifecycle).
+This is the setup guide for any coding or chat agent installing Starstead CLI (npm package cosmic-lifecycle, command cosmic, starstead or lifecycle).
 A person with the CLI installed starts it by pasting one line into their agent:
 
   Set up Starstead for my business by following the output of cosmic docs quickstart.

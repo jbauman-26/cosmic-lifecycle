@@ -186,7 +186,7 @@ Everything below is for your AI agent.
 
 # Starstead CLI: agent setup playbook
 
-This is the setup guide for any coding or chat agent installing Starstead CLI (npm package cosmic-lifecycle, command cosmic or lifecycle).
+This is the setup guide for any coding or chat agent installing Starstead CLI (npm package cosmic-lifecycle, command cosmic, starstead or lifecycle).
 A person with the CLI installed starts it by pasting one line into their agent:
 
   ${AGENT_PROMPT}
@@ -552,7 +552,7 @@ For CI and scripts:
   anywhere: --cloud stops with not_logged_in.
 
 Without a keychain, such as on Linux or Windows, login saves the token in
-credentials.json in the Starstead folder, readable only by you, and says where.
+credentials.json in the lifecycle folder (~/.lifecycle), readable only by you, and says where.
   The token is only ever sent over https, or to this machine for tests.
 
 Ask Cloud instead of this machine:

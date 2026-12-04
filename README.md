@@ -327,7 +327,7 @@ Every command by the job it does: [docs/COMMANDS.md](docs/COMMANDS.md).
 | Pro | $39 a month, 14-day trial | One hosted workspace: checks re-run daily on Starstead Cloud, an alert when a number becomes unreliable, and a shared history of briefs and evidence |
 | Agency | $99 a month for 5 client workspaces, plus $19 for each extra active client, 14-day trial | Pro for each client, team access, and one view of which clients need attention |
 
-The hosted Pro and Agency features are being built now. Join the early access list at [cosmicai.tech/cli](https://cosmicai.tech/cli#waitlist); nobody is charged until they work end to end.
+The hosted Pro and Agency features are being built now. Join the early access list at [starstead.ai/cli](https://starstead.ai/cli#waitlist); nobody is charged until they work end to end.
 
 ## Starstead Cloud
 
@@ -348,7 +348,7 @@ cosmic skills delete my-skill
 cosmic logout                                  # revokes the token on Cloud, then forgets it here
 ```
 
-- The token is never printed. It goes in the keychain, or, with no keychain (Linux, Windows), in `credentials.json` in the Starstead folder, readable only by you. Agents: with no terminal or with `--format json`, `cosmic login` prints the address, code and next step as JSON; run `cosmic login --complete` once it is allowed.
+- The token is never printed. It goes in the keychain, or, with no keychain (Linux, Windows), in `credentials.json` in the lifecycle folder (`~/.lifecycle`), readable only by you. Agents: with no terminal or with `--format json`, `cosmic login` prints the address, code and next step as JSON; run `cosmic login --complete` once it is allowed.
 - CI and scripts: set `COSMIC_CLOUD_TOKEN` (from Starstead Cloud, Settings, Mac app access; never paste it into a chat). It wins over a saved token and, alone, goes to the public address. `LIFECYCLE_CLOUD_URL` sets another address. `cosmic login --token-env COSMIC_CLOUD_TOKEN` still checks and saves one.
 - Cloud is being built route by route. A route it does not have yet fails with code `not_built` and a plain sentence. Run the command without `--cloud` meanwhile.
 - `skills push` sends nothing if a file looks like it holds a key. `skills sync` installs the store's own skills beside the kit skills.
