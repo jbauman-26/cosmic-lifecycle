@@ -1,4 +1,4 @@
-"""Cosmic Lifecycle warehouse runner.
+"""Starstead Lifecycle warehouse runner.
 
 The Node CLI starts this with `uv run` and passes one JSON job on stdin.
 Secrets arrive as LIFECYCLE_SRC_SECRET_<NAME> environment variables, never
@@ -43,7 +43,7 @@ class Rules:
 
     def __init__(self, data: dict[str, Any]):
         if not isinstance(data, dict) or data.get("version") != 1:
-            raise ValueError("The personal data rules are missing or from another version. Reinstall Cosmic Lifecycle.")
+            raise ValueError("The personal data rules are missing or from another version. Reinstall Starstead Lifecycle.")
         g = lambda k: frozenset(data[k])  # noqa: E731
         self.always, self.name_owners, self.person_words, self.person_keys = g("always"), g("nameOwners"), g("personWords"), g("personKeys")
         self.people_tables, self.authored_tables = g("peopleTables"), g("authoredTables")
@@ -68,7 +68,7 @@ def rules(job: dict[str, Any] | None = None) -> Rules:
             with open(RULES_FILE, encoding="utf-8") as f:
                 _RULES = Rules(json.load(f))
         except OSError:
-            raise ValueError("The personal data rules are missing from this install, so nothing was loaded. Reinstall Cosmic Lifecycle.") from None
+            raise ValueError("The personal data rules are missing from this install, so nothing was loaded. Reinstall Starstead Lifecycle.") from None
     return _RULES
 
 

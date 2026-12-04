@@ -161,10 +161,10 @@ export function listMetrics(pack = readWorkspace().type) {
 }
 // Saved numbers: a SELECT the owner named, kept in the store's own database next to the data.
 // They run through the same read-only path as `cosmic query`, carry the same trust line,
-// and can never take the name of a built-in metric. Cosmic has not reviewed their SQL, and
+// and can never take the name of a built-in metric. Starstead has not reviewed their SQL, and
 // every answer says so.
 export const UNITS = ['count', 'usd', 'percent', 'usd_per_recipient', 'ratio'];
-export const SAVED_NOTE = 'Saved by the owner. This SQL is theirs and has not been reviewed by Cosmic.';
+export const SAVED_NOTE = 'Saved by the owner. This SQL is theirs and has not been reviewed by Starstead.';
 export const NO_WINDOW_NOTE = 'This SQL has no $1, so it ignores the window and --days.';
 const SAVED_NAME = /^[a-z][a-z0-9_]{2,47}$/;
 const toSaved = (r) => ({

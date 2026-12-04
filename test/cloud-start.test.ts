@@ -27,6 +27,6 @@ it.each([
 
 it('prioritizes an unhealthy source in mixed workspaces', () => {
   const lines = cloudNextSteps(url, 'store', [connection, { ...connection, status: 'failed', source_name: 'Meta Ads' }])
-  expect(lines[0]).toBe('2 connections on Cosmic Cloud.')
+  expect(lines[0]).toBe('2 connections on Starstead Cloud.')
   expect(lines[1]).toContain('Meta Ads needs attention.')
 })

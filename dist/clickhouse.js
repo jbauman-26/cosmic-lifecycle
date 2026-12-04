@@ -165,7 +165,7 @@ export async function clickhouseTables(s, run, opts) {
 export async function assertClickhouseReadOnly(run) {
     const r = Number((await run(`SELECT getSetting('readonly') AS r`))[0]?.r ?? 0);
     if (!(r > 0))
-        throw new CliError('This ClickHouse user can change data. Cosmic connects only with a read-only user.', "Create a user with SELECT only and readonly = 1, for example: CREATE USER cosmic_reader IDENTIFIED BY '...' SETTINGS readonly = 1; GRANT SELECT ON yourdb.* TO cosmic_reader", 'not_read_only');
+        throw new CliError('This ClickHouse user can change data. Starstead connects only with a read-only user.', "Create a user with SELECT only and readonly = 1, for example: CREATE USER cosmic_reader IDENTIFIED BY '...' SETTINGS readonly = 1; GRANT SELECT ON yourdb.* TO cosmic_reader", 'not_read_only');
 }
 /** The columns of one table, with the ones the personal data rules mark left out, as cosmic schema does. */
 export async function clickhouseColumns(s, run, name) {
@@ -227,7 +227,7 @@ export function assertClickhouseSelect(sql) {
         if (t.value === 'settings')
             refuse('the query sets a ClickHouse setting. A read-only user is refused any setting.');
         if (t.value === 'format' && !call)
-            refuse('the query names an output format. Cosmic sets the format itself.');
+            refuse('the query names an output format. Starstead sets the format itself.');
         if (call && (TABLE_FUNCTIONS.has(t.value) || OUTSIDE.test(t.value)))
             refuse(`the query calls ${t.value}(), which reads outside the connected tables.`);
     });

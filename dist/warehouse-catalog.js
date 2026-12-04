@@ -571,7 +571,7 @@ export const WAREHOUSE_CATALOG = [
             {
                 "name": "api_key",
                 "label": "Loop API key",
-                "help": "Loop Admin (admin.loopreturns.com), Returns Management > Tools & integrations > Developer Tools, Generate API key. Tick only the Returns scope, plus Happy Returns Shipments (Read) if the brand uses Happy Returns drop-off. Do not add Carts, Orders write actions or Destinations (Write). Name it Cosmic Lifecycle and click Generate. Create the key with read-only scope where the provider offers it, so this connection can read your data but never change it."
+                "help": "Loop Admin (admin.loopreturns.com), Returns Management > Tools & integrations > Developer Tools, Generate API key. Tick only the Returns scope, plus Happy Returns Shipments (Read) if the brand uses Happy Returns drop-off. Do not add Carts, Orders write actions or Destinations (Write). Name it Starstead Lifecycle and click Generate. Create the key with read-only scope where the provider offers it, so this connection can read your data but never change it."
             }
         ],
         "params": [],
@@ -688,7 +688,7 @@ export const WAREHOUSE_CATALOG = [
             {
                 "name": "api_key",
                 "label": "Loox API secret key",
-                "help": "Needs the Loox Convert or Unlimited plan. In the Loox admin open Settings > API Keys and click Generate new key, named Cosmic Lifecycle. Copy the key right away; Loox hashes it and will not show it again (up to 5 keys per store; revoke and regenerate if lost). The Loox API is read-only, so the key cannot change reviews, but it does expose reviewer emails, so store it as a secret."
+                "help": "Needs the Loox Convert or Unlimited plan. In the Loox admin open Settings > API Keys and click Generate new key, named Starstead Lifecycle. Copy the key right away; Loox hashes it and will not show it again (up to 5 keys per store; revoke and regenerate if lost). The Loox API is read-only, so the key cannot change reviews, but it does expose reviewer emails, so store it as a secret."
             }
         ],
         "params": [
@@ -771,7 +771,7 @@ export const WAREHOUSE_CATALOG = [
             {
                 "name": "api_key",
                 "label": "Smile API key",
-                "help": "Needs the Plus or Enterprise plan. Smile Admin > Settings > Developer tools (app.smile.io/settings/developer-tools); add a technical contact at the top if asked. In the Manage API keys card click Generate new API key, name it Cosmic Lifecycle, and select only the read scopes: customer:read, points_transaction:read, reward_fulfillment:read and vip_tier:read. Click Generate and copy the key (starts with api_); it is shown only once. Create the key with read-only scope where the provider offers it, so this connection can read your data but never change it."
+                "help": "Needs the Plus or Enterprise plan. Smile Admin > Settings > Developer tools (app.smile.io/settings/developer-tools); add a technical contact at the top if asked. In the Manage API keys card click Generate new API key, name it Starstead Lifecycle, and select only the read scopes: customer:read, points_transaction:read, reward_fulfillment:read and vip_tier:read. Click Generate and copy the key (starts with api_); it is shown only once. Create the key with read-only scope where the provider offers it, so this connection can read your data but never change it."
             }
         ],
         "params": [],
@@ -865,7 +865,7 @@ export const WAREHOUSE_CATALOG = [
                 }
             ]
         },
-        "notes": "API keys exist only on Plus and Enterprise plans; brands on Free or Starter cannot connect. Smile recommends a merchant API key for single-merchant integrations and an OAuth app for products reused across many merchants; this spec uses the merchant's own key, which matches a per-brand CLI but would need an app listing if Cosmic Lifecycle ever connects Smile on the merchant's behalf at scale. Cursor pagination: metadata.next_cursor passed back as cursor, limit max 250, results newest first by id. Incremental on updated_at via updated_at_min (documented on all three list endpoints; points_transactions says at-or-after, the others say after, so merge on id absorbs any overlap). customers include=vip_status adds the current tier. vip_tiers has no pagination and is replaced each run. Rate limit 10 requests per second per key. Customer names and emails are stripped by the runner's personal-data filter."
+        "notes": "API keys exist only on Plus and Enterprise plans; brands on Free or Starter cannot connect. Smile recommends a merchant API key for single-merchant integrations and an OAuth app for products reused across many merchants; this spec uses the merchant's own key, which matches a per-brand CLI but would need an app listing if Starstead Lifecycle ever connects Smile on the merchant's behalf at scale. Cursor pagination: metadata.next_cursor passed back as cursor, limit max 250, results newest first by id. Incremental on updated_at via updated_at_min (documented on all three list endpoints; points_transactions says at-or-after, the others say after, so merge on id absorbs any overlap). customers include=vip_status adds the current tier. vip_tiers has no pagination and is replaced each run. Rate limit 10 requests per second per key. Customer names and emails are stripped by the runner's personal-data filter."
     },
     {
         "slug": "shipstation",
@@ -965,7 +965,7 @@ export const WAREHOUSE_CATALOG = [
             {
                 "name": "api_key",
                 "label": "AfterShip API key",
-                "help": "Sign in to AfterShip and open the organization API keys page (organization.automizely.com/api-keys), click Create an API key, pick the plain API key authentication type (not AES or RSA signature), name it Cosmic Lifecycle and copy the key. AfterShip does not document a read-only permission level for Tracking keys; this connector only sends GET requests."
+                "help": "Sign in to AfterShip and open the organization API keys page (organization.automizely.com/api-keys), click Create an API key, pick the plain API key authentication type (not AES or RSA signature), name it Starstead Lifecycle and copy the key. AfterShip does not document a read-only permission level for Tracking keys; this connector only sends GET requests."
             }
         ],
         "params": [],
@@ -1031,7 +1031,7 @@ export const WAREHOUSE_CATALOG = [
             {
                 "name": "api_key",
                 "label": "Omnisend API key",
-                "help": "In Omnisend open Store settings > API keys (app.omnisend.com/integrations/api-keys) and click Create API key, named Cosmic Lifecycle. If the form lets you pick permissions, grant only contacts.read, campaigns.read and automations.read and leave every write permission off. Copy the key right away; Omnisend will not show it again. Create the key with read-only scope where the provider offers it, so this connection can read your data but never change it."
+                "help": "In Omnisend open Store settings > API keys (app.omnisend.com/integrations/api-keys) and click Create API key, named Starstead Lifecycle. If the form lets you pick permissions, grant only contacts.read, campaigns.read and automations.read and leave every write permission off. Copy the key right away; Omnisend will not show it again. Create the key with read-only scope where the provider offers it, so this connection can read your data but never change it."
             }
         ],
         "params": [],
@@ -1418,7 +1418,7 @@ export const WAREHOUSE_CATALOG = [
             {
                 "name": "api_token",
                 "label": "Privy API token",
-                "help": "Needs a paid Privy plan; accounts without API access get a 403 api_access_required error. In the Privy dashboard (dashboard.privy.com) open Settings > API Tokens and click Create Token. Name it Cosmic Lifecycle and tick only the read scopes: contacts_read, campaigns_read, flows_read, displays_read, segments_read, coupons_read and reports_read. Leave contacts_write, orders_write and events_write off. Pick an expiration (30 days to 1 year, or none) and copy the token right away; it starts with privy_ and is shown only once. When it expires, renew it on the same page or create a new one. Create the key with read-only scope where the provider offers it, so this connection can read your data but never change it."
+                "help": "Needs a paid Privy plan; accounts without API access get a 403 api_access_required error. In the Privy dashboard (dashboard.privy.com) open Settings > API Tokens and click Create Token. Name it Starstead Lifecycle and tick only the read scopes: contacts_read, campaigns_read, flows_read, displays_read, segments_read, coupons_read and reports_read. Leave contacts_write, orders_write and events_write off. Pick an expiration (30 days to 1 year, or none) and copy the token right away; it starts with privy_ and is shown only once. When it expires, renew it on the same page or create a new one. Create the key with read-only scope where the provider offers it, so this connection can read your data but never change it."
             }
         ],
         "params": [],
@@ -3682,13 +3682,13 @@ export const WAREHOUSE_CATALOG = [
         "name": "Brevo",
         "category": "email-sms",
         "readiness": "built",
-        "why": "Not in the 100-tool research. Added in 0.12.0 from the Cosmic AI app's list of common email platforms. No install count on file.",
+        "why": "Not in the 100-tool research. Added in 0.12.0 from the Starstead AI app's list of common email platforms. No install count on file.",
         "docs": "https://developers.brevo.com/",
         "credentials": [
             {
                 "name": "api_key",
                 "label": "Brevo API key",
-                "help": "In Brevo open the SMTP & API settings page (https://app.brevo.com/settings/keys/api), go to the API keys tab and click Generate a new API key, named Cosmic Lifecycle. Copy the key right away; Brevo shows it only once. Brevo API keys cannot be scoped or made read-only: every key has full account access, so store it as a secret and delete it when you disconnect. This connector only sends GET requests. If Authorized IPs is switched on for your account (your name at the top right, then Security, then Authorized IPs), requests from an IP that is not on the list are rejected even with a valid key, so add the IP this machine connects from."
+                "help": "In Brevo open the SMTP & API settings page (https://app.brevo.com/settings/keys/api), go to the API keys tab and click Generate a new API key, named Starstead Lifecycle. Copy the key right away; Brevo shows it only once. Brevo API keys cannot be scoped or made read-only: every key has full account access, so store it as a secret and delete it when you disconnect. This connector only sends GET requests. If Authorized IPs is switched on for your account (your name at the top right, then Security, then Authorized IPs), requests from an IP that is not on the list are rejected even with a valid key, so add the IP this machine connects from."
             }
         ],
         "params": [],
@@ -3839,7 +3839,7 @@ export const WAREHOUSE_CATALOG = [
         "docs": "https://developers.google.com/webmaster-tools/v1/api_reference_index",
         "credentials": [],
         "params": [],
-        "notes": "Planned as a built-in source, not a warehouse connector. Needs Google sign-in: the owner signs in with Google in the Cosmic AI app and picks a site. The CLI has no connector code for it yet. CSV import of daily clicks and impressions meanwhile."
+        "notes": "Planned as a built-in source, not a warehouse connector. Needs Google sign-in: the owner signs in with Google in the Starstead AI app and picks a site. The CLI has no connector code for it yet. CSV import of daily clicks and impressions meanwhile."
     },
     {
         "slug": "hubspot-records",
@@ -4225,7 +4225,7 @@ export const WAREHOUSE_CATALOG = [
         "docs": "https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/",
         "credentials": [],
         "params": [],
-        "notes": "Planned. Salesforce needs an OAuth connected app and SOQL queries, not a REST list spec, so it waits for the sign-in flow in the Cosmic AI app. CSV import of daily pipeline totals meanwhile."
+        "notes": "Planned. Salesforce needs an OAuth connected app and SOQL queries, not a REST list spec, so it waits for the sign-in flow in the Starstead AI app. CSV import of daily pipeline totals meanwhile."
     },
     {
         "slug": "posthog",

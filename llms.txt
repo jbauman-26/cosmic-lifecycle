@@ -1,4 +1,4 @@
-# Cosmic CLI quickstart
+# Starstead CLI quickstart
 
 For you, in three steps:
 
@@ -9,7 +9,7 @@ For you, in three steps:
      cosmic init --type shopify    (or ecommerce, saas, b2b, agency, creator)
      cosmic sources import NAME --csv FILE
 3. Hand the rest to your AI agent. In Claude Code, Cursor or Codex, paste:
-     Set up Cosmic for my business by following the output of cosmic docs quickstart.
+     Set up Starstead for my business by following the output of cosmic docs quickstart.
    It connects each source and never asks you to paste a key into the chat.
 
 To see every number on one page, run cosmic dashboard. It writes lifecycle-dashboard.html
@@ -19,12 +19,12 @@ Everything below is for your AI agent.
 
 ---
 
-# Cosmic CLI: agent setup playbook
+# Starstead CLI: agent setup playbook
 
-This is the setup guide for any coding or chat agent installing Cosmic CLI (npm package cosmic-lifecycle, command cosmic or lifecycle).
+This is the setup guide for any coding or chat agent installing Starstead CLI (npm package cosmic-lifecycle, command cosmic, starstead or lifecycle).
 A person with the CLI installed starts it by pasting one line into their agent:
 
-  Set up Cosmic for my business by following the output of cosmic docs quickstart.
+  Set up Starstead for my business by following the output of cosmic docs quickstart.
 
 Follow this playbook in order, then stop and report what is live. Do not invent another setup flow.
 

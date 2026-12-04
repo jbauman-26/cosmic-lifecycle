@@ -36,20 +36,20 @@ describe('first run for a new user', { timeout: 60_000 }, () => {
   it('quickstart opens with three steps for a person, then marks the agent playbook', () => {
     const q = DOCS.quickstart
     const split = q.indexOf('Everything below is for your AI agent.')
-    expect(q.startsWith('# Cosmic CLI quickstart')).toBe(true)
+    expect(q.startsWith('# Starstead CLI quickstart')).toBe(true)
     expect(split).toBeGreaterThan(0)
     const human = q.slice(0, split)
     expect(human).toMatch(/1\. [\s\S]*2\. [\s\S]*3\. /)
     expect(human).toContain('cosmic sources import NAME --csv FILE')
     expect(human).toContain('lifecycle-dashboard.html')
     expect(human).toContain(AGENT_PROMPT)
-    expect(q.indexOf('# Cosmic CLI: agent setup playbook')).toBeGreaterThan(split)
+    expect(q.indexOf('# Starstead CLI: agent setup playbook')).toBeGreaterThan(split)
     expect(q).not.toMatch(BANNED)
   })
 
   it('uses one wording of the agent prompt everywhere', () => {
     expect(EASY_SETUP).toContain(`"${AGENT_PROMPT}"`)
-    expect(DOCS.quickstart).not.toContain('Set up Cosmic CLI by following')
+    expect(DOCS.quickstart).not.toContain('Set up Starstead CLI by following')
     expect(readFileSync('llms.txt', 'utf8')).toContain(AGENT_PROMPT)
   })
 
@@ -112,8 +112,8 @@ describe('first run for a new user', { timeout: 60_000 }, () => {
       expect(r.out).toContain(`  ${t}`)
     }
     expect(r.out.indexOf('quickstart')).toBeLessThan(r.out.indexOf('setup '))
-    expect(DOCS.agents.startsWith('# Cosmic CLI for agents')).toBe(true)
-    expect(cosmic(fresh(), ['docs', 'agents']).out).toContain('# Cosmic CLI for agents')
+    expect(DOCS.agents.startsWith('# Starstead CLI for agents')).toBe(true)
+    expect(cosmic(fresh(), ['docs', 'agents']).out).toContain('# Starstead CLI for agents')
   })
 
   it('logout when never logged in says so instead of "Logged out"', () => {

@@ -107,7 +107,7 @@ describe('the Cloud client', () => {
       expect(await code(call())).toBe('not_built')
     }
     const e = await c.schema().catch((x) => x as CliError)
-    expect(e.message).toBe('Cosmic Cloud does not have this yet (GET /schema).')
+    expect(e.message).toBe('Starstead Cloud does not have this yet (GET /schema).')
     expect(e.next).toMatch(/without --cloud/)
     // The store route exists, so login still works against an older Cloud.
     expect((await c.store()).store.id).toBe('sample_store')
@@ -244,7 +244,7 @@ describe('login, logout and --cloud, through the real CLI', () => {
       child.on('close', () => done(out))
     })
     all.push(text)
-    expect(text).toMatch(/Logged in to Cosmic Cloud\. Store: Sample store/)
+    expect(text).toMatch(/Logged in to Starstead Cloud\. Store: Sample store/)
     expect(text).toContain('Meta Ads needs attention')
     expect(text).toContain(`${f.url}/tutorial?workspace=sample_store`)
 
@@ -302,7 +302,7 @@ describe('login, logout and --cloud, through the real CLI', () => {
     for (const args of [['schema', '--cloud'], ['query', 'SELECT 1', '--cloud'], ['metrics', 'list', '--cloud'], ['metrics', 'run', 'shopify_orders', '--cloud'], ['logs', '--cloud'], ['skills', 'delete', 'x']]) {
       const r = await cli(args, env)
       expect(r.status, args.join(' ')).toBe(1)
-      expect(r.error(), args.join(' ')).toMatchObject({ code: 'not_built', error: expect.stringMatching(/^Cosmic Cloud does not have this yet/) })
+      expect(r.error(), args.join(' ')).toMatchObject({ code: 'not_built', error: expect.stringMatching(/^Starstead Cloud does not have this yet/) })
     }
     await f.close()
     fakes = []
@@ -313,7 +313,7 @@ describe('login, logout and --cloud, through the real CLI', () => {
 
   it('keeps logs --cloud as the GitHub Actions log for a machine that is not logged in', async () => {
     const r = await cli(['logs', '--cloud'])
-    // No deploy repo here, so the old path fails the old way: it never reached for Cosmic Cloud.
+    // No deploy repo here, so the old path fails the old way: it never reached for Starstead Cloud.
     expect(r.status).toBe(1)
     expect(r.error().code).not.toBe('not_logged_in')
   }, 30_000)
@@ -488,7 +488,7 @@ describe('skills push, delete and sync with the store\'s own skills', () => {
     const shapes: Record<string, string> = {
       'a Stripe key': stripe,
       'a private key': `-----BEGIN ${'RSA '}PRIVATE KEY-----`,
-      'a Cosmic Cloud token': FAKE_TOKEN,
+      'a Starstead Cloud token': FAKE_TOKEN,
       'an AWS access key': `AKIA${'ABCDEFGHIJKLMNOP'}`,
       'a GitHub token': `ghp_${'a'.repeat(36)}`,
       'a key or password': `api_key = "${'q7'.repeat(16)}"`,

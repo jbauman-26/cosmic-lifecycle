@@ -9,8 +9,8 @@ const DAY = 24 * 60 * 60 * 1000;
 // Asks GitHub for the latest release at most once a day. Sends nothing about you or your store.
 // When GitHub cannot be reached or answers "not found", that is expected:
 // the check stays quiet, remembers the miss for a day, and the CLI is updated with the
-// Cosmic AI app or Cosmic Cloud that carries it.
-export const UNREACHABLE = 'The release list is private or offline. Nothing to do: the Cosmic AI app and Cosmic Cloud update the CLI they carry.';
+// Starstead AI app or Starstead Cloud that carries it.
+export const UNREACHABLE = 'The release list is private or offline. Nothing to do: the Starstead AI app and Starstead Cloud update the CLI they carry.';
 export async function checkForUpdate(opts = {}) {
     const now = opts.now ?? Date.now();
     if (process.env.LIFECYCLE_NO_UPDATE_CHECK)
@@ -55,4 +55,4 @@ export async function checkForUpdate(opts = {}) {
     }
 }
 // There is no public download link. The steps live in the built-in docs.
-export const UPDATE_HINT = 'update the Cosmic AI app, or see cosmic docs quickstart';
+export const UPDATE_HINT = 'update the Starstead AI app, or see cosmic docs quickstart';

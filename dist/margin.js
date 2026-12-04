@@ -1,6 +1,6 @@
 import { readCosts } from './costs.js';
 import { trustLine } from './reconcile.js';
-// Contribution margin by day for a store, in the shape the Cosmic AI app reads
+// Contribution margin by day for a store, in the shape the Starstead AI app reads
 // (cosmic-ai-desktop/docs/margin-contract.md, readMargin in src/shared/margin.ts):
 //   cm1 = revenue - cogs, cm2 = cm1 - shipping - payment_fees, cm3 = cm2 - ad_spend
 // Revenue is Shopify net revenue (fact_orders_daily.net_revenue) in the store currency. The cost

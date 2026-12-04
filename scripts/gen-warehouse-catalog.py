@@ -64,14 +64,14 @@ SKIPPED = {
 EXTRA = [
     {
         "slug": "brevo", "name": "Brevo", "category": "email-sms",
-        "why": "Not in the 100-tool research. Added in 0.12.0 from the Cosmic AI app's list of common email platforms. No install count on file.",
+        "why": "Not in the 100-tool research. Added in 0.12.0 from the Starstead AI app's list of common email platforms. No install count on file.",
         "docs": "https://developers.brevo.com/",
     },
     {
         "slug": "google-search-console", "name": "Google Search Console", "category": "analytics",
         "why": "Not in the 100-tool research. Added in 0.12.0 because it costs almost nothing to add once Google sign-in exists. No usage data behind it.",
         "docs": "https://developers.google.com/webmaster-tools/v1/api_reference_index",
-        "notes": "Planned as a built-in source, not a warehouse connector. Needs Google sign-in: the owner signs in with Google in the Cosmic AI app and picks a site. The CLI has no connector code for it yet. CSV import of daily clicks and impressions meanwhile.",
+        "notes": "Planned as a built-in source, not a warehouse connector. Needs Google sign-in: the owner signs in with Google in the Starstead AI app and picks a site. The CLI has no connector code for it yet. CSV import of daily clicks and impressions meanwhile.",
     },
     # 0.14.0: sources for workspaces that are not Shopify stores. Each "why" cites what marketers
     # said they connect; docs/WORKSPACES.md has the research behind the list.
@@ -104,7 +104,7 @@ EXTRA = [
         "slug": "salesforce", "name": "Salesforce", "category": "crm",
         "why": "Added in 0.14.0 for B2B workspaces. dlt lists it as a verified source (https://dlthub.com/docs/dlt-ecosystem/verified-sources/salesforce).",
         "docs": "https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/",
-        "notes": "Planned. Salesforce needs an OAuth connected app and SOQL queries, not a REST list spec, so it waits for the sign-in flow in the Cosmic AI app. CSV import of daily pipeline totals meanwhile.",
+        "notes": "Planned. Salesforce needs an OAuth connected app and SOQL queries, not a REST list spec, so it waits for the sign-in flow in the Starstead AI app. CSV import of daily pipeline totals meanwhile.",
     },
     # LinkedIn Ads (added here in 0.14.0) is now a built-in source: cosmic connect linkedin-ads.
     {
@@ -228,7 +228,7 @@ for x in EXTRA:
         }
     entries.append(e)
 
-# Research notes still say "lifecycle <command>" in places. The product is Cosmic,
+# Research notes still say "lifecycle <command>" in places. The product is Starstead,
 # and a shipped hint reading lifecycle sends people to a command that no longer exists.
 for e in entries:
     for key in ("why", "notes"):
