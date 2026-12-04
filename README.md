@@ -9,7 +9,7 @@ For anyone who markets something: founders and SaaS teams, marketers and freelan
 ## What it connects
 
 - **14 native sources:** Stripe, Google Analytics 4, HubSpot, Meta Ads, Google Ads, Microsoft Advertising, LinkedIn Ads, TikTok Ads, Pinterest Ads, Reddit Ads, Snapchat Ads, Google Merchant Center, Shopify and Klaviyo. Every connected source gets a freshness check, and the ones that overlap are checked against your source of truth (Stripe, Shopify or HubSpot).
-- **100 more in the warehouse catalog, with readiness shown for each:** 30 have connector code (such as Mailchimp, Brevo, Customer.io, Pipedrive, WooCommerce, BigCommerce, Zendesk, Freshdesk) and 70 are still to build. `cosmic sources catalog` lists every one with its status.
+- **110 more in the warehouse catalog, with readiness shown for each:** 50 have connector code (such as Mailchimp, Brevo, Customer.io, Pipedrive, WooCommerce, BigCommerce, Zendesk, Freshdesk) and 60 are still to build. `cosmic sources catalog` lists every one with its status.
 - **Your own pipeline:** reads any table Fivetran or Airbyte loads into your Postgres. Every table gets a freshness check. The count checks run only on the built-in sources, such as Shopify orders against Shopify's own count. See below.
 - **Anything else:** `cosmic sources import NAME --csv FILE` brings in daily totals from any tool.
 
@@ -310,7 +310,7 @@ cosmic tools providers                        # Kie, fal, Apify and ScrapeCreato
 cosmic tools run kie:gpt-image-2-text-to-image --input '{"prompt":"A red running shoe"}' --wait
 cosmic exec -- node my-report.js              # run a script with your keys in its environment (it can read and send every key; scripts and agents add --yes)
 cosmic sources import meta_ads --csv ads.csv  # any other tool's daily totals
-cosmic sources catalog --category reviews      # 110 tools Shopify stores use, 50 with connectors
+cosmic sources catalog --category reviews      # 6 review tools, 5 with connectors
 cosmic warehouse connect gorgias --secret api_key=GORGIAS_KEY --set subdomain=you --set username=you@store.com
 cosmic warehouse sync && cosmic warehouse query "select status, count(*) from src_gorgias.tickets group by 1"
 cosmic files ls                               # every saved report, dashboard and plan
