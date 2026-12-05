@@ -23,6 +23,7 @@ import { rollupMetric } from './rollup.js';
 import { workspaceName } from './paths.js';
 import { NOTES_RULE, readNotes, withNotes } from './notes.js';
 import { clickhouseColumns, clickhouseQuery, clickhouseRun, clickhouseSettings, clickhouseTables } from './clickhouse.js';
+import { CLI_COMMAND, MCP_HANDSHAKE_NAME } from './names.js';
 const text = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] });
 // Rows that can hold synced text carry this rule beside them, so the agent reads values as data.
 const asData = (r) => ({ ...r, data_rule: SYNCED_TEXT_NOTE });
@@ -51,7 +52,7 @@ export const clickhouseTools = (fetchImpl, settings = clickhouseSettings) => {
     const open = () => {
         const s = settings();
         if (!s)
-            throw new CliError('ClickHouse is not connected.', 'cosmic connect clickhouse --url https://HOST:8443 --user NAME --password-env NAME', 'not_connected');
+            throw new CliError('ClickHouse is not connected.', CLI_COMMAND + ' connect clickhouse --url https://HOST:8443 --user NAME --password-env NAME', 'not_connected');
         return { s, run: clickhouseRun(s, { fetch: fetchImpl }) };
     };
     return {
@@ -70,7 +71,7 @@ export const clickhouseTools = (fetchImpl, settings = clickhouseSettings) => {
     };
 };
 // Read-only by construction: there is no sync, connect or segment tool here.
-export const NOT_SET_UP = 'This workspace is not set up yet, so there are no numbers. Tell the user to run cosmic init, or follow cosmic docs quickstart. Until then every tool that needs the workspace answers with "Not set up yet".';
+export const NOT_SET_UP = 'This workspace is not set up yet, so there are no numbers. Tell the user to run ' + CLI_COMMAND + ' init, or follow ' + CLI_COMMAND + ' docs quickstart. Until then every tool that needs the workspace answers with "Not set up yet".';
 // Brings an older store up to date before the server starts, then lets go of it.
 // False when nothing is set up. A store another command holds is left alone: that
 // command has already brought it up to date, and each tool call waits its turn.
@@ -109,7 +110,7 @@ export async function startMcp() {
     await buildMcpServer(idleDb()).connect(new StdioServerTransport());
 }
 export function buildMcpServer(db, notice) {
-    const server = new McpServer({ name: 'cosmic-lifecycle', version: VERSION }, { instructions: notice ? `${notice}\n\n${DOCS.agents}` : DOCS.agents });
+    const server = new McpServer({ name: MCP_HANDSHAKE_NAME, version: VERSION }, { instructions: notice ? `${notice}\n\n${DOCS.agents}` : DOCS.agents });
     const readOnly = { readOnlyHint: true, openWorldHint: false };
     server.registerTool('list_metrics', {
         description: 'List the verified metrics for this workspace type, plus any numbers the owner saved (saved: true). Prefer these to writing SQL: the same metric always runs the same SQL.',

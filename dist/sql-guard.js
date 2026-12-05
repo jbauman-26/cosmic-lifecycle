@@ -1,5 +1,6 @@
 import { CliError } from './errors.js';
 import { classifyColumn } from './personal.js';
+import { CLI_COMMAND } from './names.js';
 /** Marks every column of a catalog with the rule list. `sourceOf` gives a schema its source slug. */
 export function markCatalog(columns, sourceOf = () => undefined) {
     return columns.map((c) => ({ ...c, personal: classifyColumn({ source: sourceOf(c.schema), table: c.table, column: c.column, type: c.type }) === 'personal' }));
@@ -10,7 +11,7 @@ const BLOCKED = /\b(query_to_xml\w*|table_to_xml\w*|schema_to_xml\w*|database_to
 export function assertNoBlockedFunctions(sql) {
     const m = BLOCKED.exec(sql);
     if (m)
-        throw new CliError(`${(m[1] ?? 'query()').toLowerCase()} is blocked: it can run other SQL or read system data.`, 'cosmic schema', 'blocked_object');
+        throw new CliError(`${(m[1] ?? 'query()').toLowerCase()} is blocked: it can run other SQL or read system data.`, CLI_COMMAND + ' schema', 'blocked_object');
 }
 /** The query is wrapped as SELECT * FROM (query) LIMIT n, so a stray ) would close the wrapper and slip the row cap. */
 export function assertBalanced(tokens) {
@@ -27,7 +28,7 @@ export function assertBalanced(tokens) {
         throw new CliError('The parentheses in that query do not match.', 'Close every ( with a ) and try again.', 'bad_sql');
 }
 const refuse = (why) => {
-    throw new CliError(`That query was refused because it could return personal details. ${why}`, 'cosmic schema --format json marks personal columns. Name the other columns you need one by one, each table right after FROM or JOIN.', 'personal_column');
+    throw new CliError(`That query was refused because it could return personal details. ${why}`, CLI_COMMAND + ' schema --format json marks personal columns. Name the other columns you need one by one, each table right after FROM or JOIN.', 'personal_column');
 };
 const WS = new Set([' ', '\t', '\n', '\r', '\f', '\v']);
 const isIdentStart = (c) => /[A-Za-z_]/.test(c);

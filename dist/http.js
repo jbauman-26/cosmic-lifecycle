@@ -1,11 +1,12 @@
 import { CliError } from './errors.js';
+import { CLI_COMMAND } from './names.js';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // The codes the Starstead AI app and Starstead Cloud map onto their own messages.
 // key_rejected: the source refused the saved key. rate_limited: it asked us to
 // slow down and still did after the retries. Anything else stays http_error.
 export const httpCode = (status) => (status === 401 ? 'key_rejected' : status === 429 ? 'rate_limited' : 'http_error');
 const httpMessage = (label, status) => status === 401 ? `${label} failed: the key was rejected.` : status === 429 ? `${label} failed: the service is rate limiting this key.` : `${label} failed with status ${status}.`;
-const httpNext = (status) => status === 401 || status === 403 ? 'cosmic doctor' : status === 429 ? 'Wait a few minutes, then run the command again.' : 'Run the command again, then cosmic doctor.';
+const httpNext = (status) => status === 401 || status === 403 ? CLI_COMMAND + ' doctor' : status === 429 ? 'Wait a few minutes, then run the command again.' : 'Run the command again, then ' + CLI_COMMAND + ' doctor.';
 export class HttpError extends CliError {
     status;
     body;

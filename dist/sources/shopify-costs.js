@@ -1,6 +1,7 @@
 import { fetchJson, HttpError } from '../http.js';
 import { CliError } from '../errors.js';
 import { shopifyQueryError } from './shopify.js';
+import { CLI_COMMAND } from '../names.js';
 // Cost of goods from Shopify: each line item's inventory item unit cost (the "Cost per item" field
 // on a product variant), times the quantity still on the order. Read in its own pass, apart from
 // the order totals in shopify.ts, so the order sync is untouched. Written from the Admin GraphQL
@@ -96,4 +97,4 @@ export async function fetchCostOrders(store, token, fetcher = fetchJson) {
     } while (cursor);
     return { orders: out, currency };
 }
-const costScope = () => new CliError('Shopify did not let this app read product costs. It needs the read_inventory and read_products scopes as well as read_orders.', 'Add read_inventory and read_products to the app, install it again, then cosmic costs sync. Or set a percent instead: cosmic costs set cogs_percent 35', 'scope_denied');
+const costScope = () => new CliError('Shopify did not let this app read product costs. It needs the read_inventory and read_products scopes as well as read_orders.', 'Add read_inventory and read_products to the app, install it again, then ' + CLI_COMMAND + ' costs sync. Or set a percent instead: ' + CLI_COMMAND + ' costs set cogs_percent 35', 'scope_denied');

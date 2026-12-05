@@ -1,6 +1,7 @@
 import { fetchJson, HttpError } from '../http.js';
 import { CliError } from '../errors.js';
 import { shopifyQueryError, scopeDenied, SHOPIFY_VERSION } from './shopify.js';
+import { CLI_COMMAND } from '../names.js';
 // A store with years of orders is too big to page through: 3 million orders is 12,000 requests of 250, one
 // after another, and the whole list in memory. A bulk operation asks Shopify to build the export on its side
 // and hand back one file, with no rate limit cost per order. It can take minutes, so the operation id is saved
@@ -53,11 +54,11 @@ export async function startOrdersExport(gql) {
     if (errors.length || !r?.bulkOperation?.id) {
         const text = errors.map((e) => e.message ?? '').join(' ');
         if (/in progress|already/i.test(text)) {
-            throw new CliError('Shopify is already running an export for this app.', 'Wait for it to finish, then run cosmic sync again.', 'export_busy');
+            throw new CliError('Shopify is already running an export for this app.', 'Wait for it to finish, then run ' + CLI_COMMAND + ' sync again.', 'export_busy');
         }
         if (/access|scope|denied/i.test(text))
             throw scopeDenied(text);
-        throw new CliError('Shopify would not start the order export.', 'cosmic doctor', 'shopify_query');
+        throw new CliError('Shopify would not start the order export.', CLI_COMMAND + ' doctor', 'shopify_query');
     }
     return { id: r.bulkOperation.id, status: r.bulkOperation.status, errorCode: null, objectCount: 0, url: null, partialDataUrl: null, createdAt: null };
 }
@@ -213,7 +214,7 @@ export async function readExport(url, into, fetchImpl = fetch) {
     if (!res.ok || !res.body) {
         // A signed address lasts a week. After that the file is gone and a new export is needed.
         const code = res.status === 403 || res.status === 404 || res.status === 410 ? 'export_expired' : 'export_download';
-        throw new CliError(`Downloading the Shopify export failed with status ${res.status}.`, 'Run cosmic sync again.', code);
+        throw new CliError(`Downloading the Shopify export failed with status ${res.status}.`, 'Run ' + CLI_COMMAND + ' sync again.', code);
     }
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let rest = '';

@@ -1,4 +1,5 @@
 import { CliError } from './errors.js'
+import { CLI_COMMAND } from './names.js'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -11,7 +12,7 @@ const httpMessage = (label: string, status: number) =>
   status === 401 ? `${label} failed: the key was rejected.` : status === 429 ? `${label} failed: the service is rate limiting this key.` : `${label} failed with status ${status}.`
 
 const httpNext = (status: number) =>
-  status === 401 || status === 403 ? 'cosmic doctor' : status === 429 ? 'Wait a few minutes, then run the command again.' : 'Run the command again, then cosmic doctor.'
+  status === 401 || status === 403 ? CLI_COMMAND + ' doctor' : status === 429 ? 'Wait a few minutes, then run the command again.' : 'Run the command again, then ' + CLI_COMMAND + ' doctor.'
 
 export class HttpError extends CliError {
   constructor(label: string, public status: number, public body: string) {

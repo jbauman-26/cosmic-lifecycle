@@ -4,6 +4,7 @@ import { assertReadOnlySql } from './query.js'
 import { assertNoBlockedFunctions, assertNoPersonalColumns, markCatalog, tokenize, type CatalogColumn } from './sql-guard.js'
 import { scrubRows } from './personal.js'
 import { PIPELINE_TOOLS, type PipelineTool, type Query } from './pipeline.js'
+import { CLI_COMMAND } from './names.js'
 
 // 0.21.0: any table a person's own Fivetran or Airbyte loads into their own Postgres, for any connector.
 //
@@ -26,7 +27,7 @@ const IDENT = /^[a-z_][a-z0-9_]{0,62}$/
 const SKIP = /^(_|fivetran_audit$|fivetran_audit_warning$|airbyte_)/
 
 export function checkSchemaSettings(tool: string, schema: string, urlEnv: string) {
-  if (!PIPELINE_TOOLS.includes(tool as PipelineTool)) throw new CliError(`Unknown pipeline tool: ${tool}. Use fivetran or airbyte.`, 'cosmic connect pipeline --tool fivetran --schema hubspot --url-env PIPELINE_DATABASE_URL', 'bad_value')
+  if (!PIPELINE_TOOLS.includes(tool as PipelineTool)) throw new CliError(`Unknown pipeline tool: ${tool}. Use fivetran or airbyte.`, CLI_COMMAND + ' connect pipeline --tool fivetran --schema hubspot --url-env PIPELINE_DATABASE_URL', 'bad_value')
   if (!IDENT.test(schema)) throw new CliError(`Not a schema name: ${schema}. Use lowercase letters, numbers and underscores.`, 'The schema is the one your loader writes to, such as hubspot.', 'bad_value')
   if (/^(public|pg_\w*|information_schema|src_\w*)$/.test(schema)) throw new CliError(`The ${schema} schema is not a loader's schema.`, 'Name the schema your Fivetran or Airbyte connector writes to, such as hubspot.', 'bad_value')
   if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(urlEnv)) throw new CliError(`Not an environment variable name: ${urlEnv}.`, 'export PIPELINE_DATABASE_URL=postgres://... then pass --url-env PIPELINE_DATABASE_URL', 'bad_value')
@@ -59,7 +60,7 @@ export async function discoverTables(query: Query, tool: PipelineTool, schema: s
     if (SKIP.test(t)) continue
     byTable.set(t, [...(byTable.get(t) ?? []), { name: String(r.column_name), type: String(r.data_type) }])
   }
-  if (!byTable.size) throw new CliError(`No tables in the ${schema} schema of the pipeline database.`, 'Check the schema name your loader writes to: cosmic connect pipeline --tool fivetran --schema NAME --url-env NAME', 'pipeline_table_missing')
+  if (!byTable.size) throw new CliError(`No tables in the ${schema} schema of the pipeline database.`, 'Check the schema name your loader writes to: ' + CLI_COMMAND + ' connect pipeline --tool fivetran --schema NAME --url-env NAME', 'pipeline_table_missing')
   return [...byTable].map(([table, cols]) => ({
     table,
     loadedAtColumn: cols.some((c) => c.name === LOADED_AT[tool]) ? LOADED_AT[tool] : null,
@@ -135,7 +136,7 @@ export function pipelineConn(urlEnv: string, env: NodeJS.ProcessEnv = process.en
       const err = e as { message?: string; code?: string; errors?: { code?: string }[] }
       const why = err.message || err.code || err.errors?.map((x) => x.code).filter(Boolean).join(', ') || 'no answer'
       // A SQL error has a five-character SQLSTATE that is not a connection (08) or login (28) class.
-      if (err.code && /^[0-9A-Z]{5}$/.test(err.code) && !/^(08|28|3D|57P)/.test(err.code)) throw new CliError(`Query failed: ${why}`, 'cosmic schema NAME lists the tables and columns you can use', 'query_failed')
+      if (err.code && /^[0-9A-Z]{5}$/.test(err.code) && !/^(08|28|3D|57P)/.test(err.code)) throw new CliError(`Query failed: ${why}`, CLI_COMMAND + ' schema NAME lists the tables and columns you can use', 'query_failed')
       throw new CliError(`Could not read the pipeline database in ${urlEnv}: ${why}.`, 'Check that the database is running and the URL is right. The CLI only reads.', 'pipeline_unreachable')
     }
   }
@@ -228,7 +229,7 @@ export async function assertPlainQuery(conn: PipelineConn, body: string) {
   // The tokenizer refuses prefixed strings and names (E'..', U&".."), control characters and other escapes, for
   // every pipeline query, whatever the catalog holds.
   const tokens = tokenize(body)
-  const refuse = (why: string, next = 'Use the loader tables cosmic schema lists, with built-in functions such as count, sum, date_trunc and coalesce.'): never => {
+  const refuse = (why: string, next = 'Use the loader tables ' + CLI_COMMAND + ' schema lists, with built-in functions such as count, sum, date_trunc and coalesce.'): never => {
     throw new CliError(`Refused: ${why}`, next, 'blocked_object')
   }
   if (tokens.some((t) => t.kind === 'ident' && !t.quoted && t.value === 'operator')) refuse('the query uses OPERATOR(...), which can call a function defined in this database.')
@@ -293,7 +294,7 @@ export async function pipelineQueryRun(conn: PipelineConn, schemas: { schema: st
   const read = plan.tables
   const outside = read.filter((r) => !allowed.has(`${r.schema}\0${r.table}`))
   if (outside.length) {
-    throw new CliError(`Refused: the query reads ${outside.map((r) => `${r.schema}.${r.table}`).join(', ')}, which ${outside.length === 1 ? 'is' : 'are'} not a connected pipeline table.`, `Only the tables cosmic schema ${schemas.map((s) => s.schema).join(' or ')} lists can be read. Connect another schema with cosmic connect pipeline --schema NAME`, 'not_connected')
+    throw new CliError(`Refused: the query reads ${outside.map((r) => `${r.schema}.${r.table}`).join(', ')}, which ${outside.length === 1 ? 'is' : 'are'} not a connected pipeline table.`, `Only the tables ${CLI_COMMAND} schema ${schemas.map((s) => s.schema).join(' or ')} lists can be read. Connect another schema with ${CLI_COMMAND} connect pipeline --schema NAME`, 'not_connected')
   }
   // The same column rule, applied to what Postgres reads from each base table, so a view or an expression that
   // renames a personal column is refused too.
@@ -309,7 +310,7 @@ export async function pipelineQueryRun(conn: PipelineConn, schemas: { schema: st
       for (const o of out) words(o, tokens)
     }
     const hit = table.columns.filter((c) => c.personal && tokens.has(c.name.toLowerCase())).map((c) => c.name)
-    if (hit.length) throw new CliError(`That query was refused because it could return personal details. ${r.table}.${hit[0]} is marked personal.`, `cosmic schema ${r.schema}.${r.table} lists the columns you can use.`, 'personal_column')
+    if (hit.length) throw new CliError(`That query was refused because it could return personal details. ${r.table}.${hit[0]} is marked personal.`, `${CLI_COMMAND} schema ${r.schema}.${r.table} lists the columns you can use.`, 'personal_column')
   }
   // A newline before the closing parenthesis, so a query that ends in a -- comment still parses.
   const rows = await conn.readOnly(`SELECT * FROM (\n${body}\n) AS q LIMIT ${cap + 1}`)

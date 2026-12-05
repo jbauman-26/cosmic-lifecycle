@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { appHome, ensureHome } from './paths.js';
 import { CliError } from './errors.js';
 import { VERSION } from './version.js';
+import { CLI_COMMAND } from './names.js';
 // Kits live in their own git repo, so a kit fix ships without a CLI release.
 // The CLI clones it once, refreshes it in the background, and keeps working offline.
 export const DEFAULT_REGISTRY = 'https://github.com/jbauman-26/cosmic-registry.git';
@@ -89,7 +90,7 @@ export function ensureRegistry(opts = {}) {
     if (isLocalUri(uri)) {
         const dir = localPath(uri);
         if (!existsSync(join(dir, 'index.json')))
-            throw new CliError(`No index.json in ${dir}.`, 'Point --registry at a registry folder, or run cosmic kits validate DIR --write-index', 'bad_registry');
+            throw new CliError(`No index.json in ${dir}.`, 'Point --registry at a registry folder, or run ' + CLI_COMMAND + ' kits validate DIR --write-index', 'bad_registry');
         return { dir, uri, source: 'local' };
     }
     const dir = cacheDir();
@@ -121,7 +122,7 @@ export function ensureRegistry(opts = {}) {
 export function readManifest(kitDir) {
     const p = join(kitDir, 'kit.yaml');
     if (!existsSync(p))
-        throw new CliError(`No kit.yaml in ${kitDir}.`, 'cosmic kits validate', 'bad_kit');
+        throw new CliError(`No kit.yaml in ${kitDir}.`, CLI_COMMAND + ' kits validate', 'bad_kit');
     return KitManifest.parse(parse(readFileSync(p, 'utf8')));
 }
 // A kit name becomes a folder name in the skills folder and in `kits add`, so only plain slugs are used,
@@ -157,7 +158,7 @@ export function searchKits(reg, query) {
 function findKit(reg, name) {
     const entry = readIndex(reg).find((k) => k.name === name);
     if (!entry)
-        throw new CliError(`No kit named ${name}.`, 'cosmic kits list', 'unknown_kit');
+        throw new CliError(`No kit named ${name}.`, CLI_COMMAND + ' kits list', 'unknown_kit');
     return { entry, dir: join(reg.dir, entry.path) };
 }
 export function showKit(reg, name) {
