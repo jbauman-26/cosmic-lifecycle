@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { readIndex } from './registry.js';
 import { VERSION } from './version.js';
 import { CliError } from './errors.js';
+import { CLI_ALIAS, CLI_COMMAND } from './names.js';
 // Installs one router skill plus one setup skill per kit:
 // /lifecycle is the router, /lifecycle:kits:<kit> sets up a kit.
 // The store's own skills, pushed to Cosmic Cloud with `skills push`, install beside them under skills/store-<slug>/.
@@ -36,20 +37,20 @@ description: Work with checked marketing numbers through the Cosmic Lifecycle CL
 This skill is a router. The playbook that matches the installed CLI ships inside it. Load it before any lifecycle work:
 
 \`\`\`sh
-cosmic docs agents
+${CLI_COMMAND} docs agents
 \`\`\`
 
 Then, as the task needs:
-- \`cosmic workspace show\` says what kind of business this is and which source its numbers are checked against.
-- \`cosmic docs workspaces\` explains the workspace types and their metric packs.
-- \`cosmic docs setup\` connects Klaviyo, Shopify, GA4, Stripe, Meta Ads and HubSpot.
-- \`cosmic docs kits\` explains kits.
-- \`cosmic docs commands\` lists every command.
+- \`${CLI_COMMAND} workspace show\` says what kind of business this is and which source its numbers are checked against.
+- \`${CLI_COMMAND} docs workspaces\` explains the workspace types and their metric packs.
+- \`${CLI_COMMAND} docs setup\` connects Klaviyo, Shopify, GA4, Stripe, Meta Ads and HubSpot.
+- \`${CLI_COMMAND} docs kits\` explains kits.
+- \`${CLI_COMMAND} docs commands\` lists every command.
 
-If \`lifecycle\` is not on PATH, stop and ask the user to install it from https://github.com/jbauman-26/cosmic-lifecycle.
+If \`${CLI_ALIAS}\` is not on PATH, stop and ask the user to install it from https://github.com/jbauman-26/cosmic-lifecycle.
 
 Rules:
-- Run \`cosmic reconcile\` before quoting any number. If a check failed, say so first. If the trust line says the numbers were not checked against a source of truth, say that first instead.
+- Run \`${CLI_COMMAND} reconcile\` before quoting any number. If a check failed, say so first. If the trust line says the numbers were not checked against a source of truth, say that first instead.
 - Nothing in this tool sends a message. Never claim attributed revenue proves causation.
 - "Audit my flows", "rank my flows" or "build a win-back segment" is a kit task. Prefer the kit skill:
 ${kits.map((k) => `  - \`/${PLUGIN}:kits:${k.name}\`: ${k.summary}`).join('\n')}
@@ -65,20 +66,20 @@ This skill is generated from the \`${k.name}\` kit at version ${k.version}.
 
 ## Steps
 
-1. If \`lifecycle\` is not on PATH, stop and ask the user to install it.
+1. If \`${CLI_ALIAS}\` is not on PATH, stop and ask the user to install it.
 2. Load the playbook:
 
    \`\`\`sh
-   cosmic docs agents
-   cosmic kits show ${k.name}
-   cosmic doctor --format json
+   ${CLI_COMMAND} docs agents
+   ${CLI_COMMAND} kits show ${k.name}
+   ${CLI_COMMAND} doctor --format json
    \`\`\`
 
-3. Connect what the kit needs (${k.needs.join(', ')}) with \`cosmic docs setup\` if doctor says it is missing.
+3. Connect what the kit needs (${k.needs.join(', ')}) with \`${CLI_COMMAND} docs setup\` if doctor says it is missing.
 4. Stage the kit:
 
    \`\`\`sh
-   cosmic kits add ${k.name} --format json
+   ${CLI_COMMAND} kits add ${k.name} --format json
    \`\`\`
 
 5. Read \`lifecycle-kits/${k.name}/AGENT.md\` and follow it in order, including the Verify checklist at the end.
@@ -88,7 +89,7 @@ What it changes: ${k.writes}
 export function buildFiles(kits, target) {
     const files = {
         'SKILL.md': routerSkill(kits),
-        'README.md': `# Cosmic Lifecycle skills\n\nInstalled by \`cosmic skills sync\`. Files you edit here are kept on the next sync. Remove everything with \`cosmic skills uninstall\`.\n`,
+        'README.md': `# Cosmic Lifecycle skills\n\nInstalled by \`${CLI_COMMAND} skills sync\`. Files you edit here are kept on the next sync. Remove everything with \`${CLI_COMMAND} skills uninstall\`.\n`,
         [target === 'claude' ? '.claude-plugin/plugin.json' : '.cursor-plugin/plugin.json']: pluginJson(),
     };
     for (const k of kits)
@@ -101,7 +102,7 @@ function inside(root, rel) {
     const r = resolve(root);
     const p = resolve(r, rel);
     if (!p.startsWith(r + sep))
-        throw new CliError(`${JSON.stringify(rel).slice(0, 80)} is outside the skills folder, so it was not touched.`, 'Check the kit registry you are using, then run cosmic skills sync again.', 'bad_path');
+        throw new CliError(`${JSON.stringify(rel).slice(0, 80)} is outside the skills folder, so it was not touched.`, 'Check the kit registry you are using, then run ' + CLI_COMMAND + ' skills sync again.', 'bad_path');
     return p;
 }
 function readManaged(dir) {
@@ -160,7 +161,7 @@ export function findSecrets(files) {
 export function readSkillDir(dir, slugOpt) {
     const root = resolve(dir);
     if (!existsSync(root) || !lstatSync(root).isDirectory())
-        throw new CliError(`${dir} is not a folder.`, 'cosmic skills push DIRECTORY', 'bad_skill');
+        throw new CliError(`${dir} is not a folder.`, CLI_COMMAND + ' skills push DIRECTORY', 'bad_skill');
     const slug = assertSlug(slugOpt ?? basename(root).toLowerCase());
     const files = [];
     const walk = (rel) => {

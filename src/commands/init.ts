@@ -6,6 +6,7 @@ import { configPath } from '../paths.js'
 import { setSecret } from '../secrets.js'
 import { CliError } from '../errors.js'
 import { TYPES, WORKSPACE_TYPES, readWorkspace, type Reference, type WorkspaceType } from '../workspace.js'
+import { CLI_COMMAND } from '../names.js'
 
 // `type` is written only when given, so `cosmic init` on an install from before 0.14.0
 // leaves the config exactly as it was and the workspace keeps reading as shopify.
@@ -51,7 +52,7 @@ export async function pickType(io: { input: NodeJS.ReadableStream; output: NodeJ
       if (byName) return byName
       io.output.write(`Type a number from 1 to ${WORKSPACE_TYPES.length}.\n`)
     }
-    throw new CliError('No workspace type picked.', `cosmic init --type ${WORKSPACE_TYPES.join('|')}`, 'bad_type')
+    throw new CliError('No workspace type picked.', `${CLI_COMMAND} init --type ${WORKSPACE_TYPES.join('|')}`, 'bad_type')
   } finally {
     rl.close()
   }

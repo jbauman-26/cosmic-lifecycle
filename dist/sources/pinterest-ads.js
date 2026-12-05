@@ -1,5 +1,6 @@
 import { fetchJson, HttpError } from '../http.js';
 import { CliError } from '../errors.js';
+import { CLI_COMMAND } from '../names.js';
 // Pinterest Ads, read only, through the Pinterest REST API v5 (OpenAPI spec 5.32.0).
 // https://github.com/pinterest/api-description/blob/main/v5/openapi.yaml
 // Calls made, and nothing else:
@@ -50,7 +51,7 @@ export function toDaily(rows, names = new Map()) {
 // The earliest start date the analytics call accepts, one day inside its 90-day limit.
 export function clampSince(since, today) {
     if (!DATE.test(since) || !DATE.test(today))
-        throw new CliError('Dates must be YYYY-MM-DD.', 'cosmic sync', 'bad_value');
+        throw new CliError('Dates must be YYYY-MM-DD.', CLI_COMMAND + ' sync', 'bad_value');
     const floor = new Date(Date.parse(`${today}T00:00:00Z`) - MAX_DAYS_BACK * 86400000).toISOString().slice(0, 10);
     return since < floor ? floor : since;
 }
@@ -64,12 +65,12 @@ export async function pinterestAccessToken(clientId, clientSecret, refreshToken,
         body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken, scope: SCOPE }),
     }, 'Pinterest token request').catch((e) => {
         if (e instanceof HttpError && (e.status === 400 || e.status === 401 || e.status === 403)) {
-            throw new CliError('Pinterest rejected the saved Pinterest Ads sign-in.', 'Sign in with Pinterest again for a new refresh token, then cosmic connect pinterest-ads --account ID --client-id ID --secret-env NAME --refresh-token-env NAME', 'key_rejected');
+            throw new CliError('Pinterest rejected the saved Pinterest Ads sign-in.', 'Sign in with Pinterest again for a new refresh token, then ' + CLI_COMMAND + ' connect pinterest-ads --account ID --client-id ID --secret-env NAME --refresh-token-env NAME', 'key_rejected');
         }
         throw e;
     });
     if (!body?.access_token)
-        throw new CliError('Pinterest returned no access token.', 'cosmic doctor', 'key_rejected');
+        throw new CliError('Pinterest returned no access token.', CLI_COMMAND + ' doctor', 'key_rejected');
     return { accessToken: String(body.access_token), refreshToken: body.refresh_token ? String(body.refresh_token) : null };
 }
 function explain(e) {
@@ -81,14 +82,14 @@ function explain(e) {
         catch { }
         const detail = message ? `: ${message}` : '.';
         if (e.status === 401)
-            throw new CliError(`Pinterest refused the sign-in${detail}`, 'Sign in with Pinterest again, then cosmic connect pinterest-ads', 'key_rejected');
+            throw new CliError(`Pinterest refused the sign-in${detail}`, 'Sign in with Pinterest again, then ' + CLI_COMMAND + ' connect pinterest-ads', 'key_rejected');
         if (e.status === 403)
-            throw new CliError(`The signed-in Pinterest user cannot read that ad account${detail}`, 'The user needs Owner, Admin, Analyst or Campaign Manager access to the ad account. Then cosmic connect pinterest-ads again.', 'pinterest_ads_permission');
+            throw new CliError(`The signed-in Pinterest user cannot read that ad account${detail}`, 'The user needs Owner, Admin, Analyst or Campaign Manager access to the ad account. Then ' + CLI_COMMAND + ' connect pinterest-ads again.', 'pinterest_ads_permission');
         if (e.status === 404)
-            throw new CliError(`Pinterest cannot find that ad account${detail}`, 'Check the ad account id in the Pinterest Ads Manager address, then cosmic connect pinterest-ads --account ID', 'pinterest_ads_account');
+            throw new CliError(`Pinterest cannot find that ad account${detail}`, 'Check the ad account id in the Pinterest Ads Manager address, then ' + CLI_COMMAND + ' connect pinterest-ads --account ID', 'pinterest_ads_account');
         if (e.status === 429)
-            throw new CliError('Pinterest is rate limiting this app.', 'Wait a few minutes, then run cosmic sync --only pinterest-ads again. Trial access allows 1,000 analytics calls a day.', 'rate_limited');
-        throw new CliError(`Pinterest answered with status ${e.status}${detail}`, e.status === 400 ? 'Check the ad account id: cosmic connect pinterest-ads --account ID' : 'Run the command again, then cosmic doctor.', 'pinterest_ads_error');
+            throw new CliError('Pinterest is rate limiting this app.', 'Wait a few minutes, then run ' + CLI_COMMAND + ' sync --only pinterest-ads again. Trial access allows 1,000 analytics calls a day.', 'rate_limited');
+        throw new CliError(`Pinterest answered with status ${e.status}${detail}`, e.status === 400 ? 'Check the ad account id: ' + CLI_COMMAND + ' connect pinterest-ads --account ID' : 'Run the command again, then ' + CLI_COMMAND + ' doctor.', 'pinterest_ads_error');
     }
     throw e;
 }
@@ -130,12 +131,12 @@ export class PinterestAds {
                 return names;
             bookmark = next;
         }
-        throw new CliError('Pinterest kept sending pages past 1,000.', 'Run cosmic sync --only pinterest-ads again. If it repeats, report it: cosmic feedback', 'pinterest_ads_error');
+        throw new CliError('Pinterest kept sending pages past 1,000.', 'Run ' + CLI_COMMAND + ' sync --only pinterest-ads again. If it repeats, report it: ' + CLI_COMMAND + ' feedback', 'pinterest_ads_error');
     }
     // Daily campaign totals, 250 campaigns a call. timezone set means the account's own days, as Meta and Google use.
     async analytics(ids, since, until, timezone = '') {
         if (!DATE.test(since) || !DATE.test(until))
-            throw new CliError('Dates must be YYYY-MM-DD.', 'cosmic sync', 'bad_value');
+            throw new CliError('Dates must be YYYY-MM-DD.', CLI_COMMAND + ' sync', 'bad_value');
         const out = [];
         for (let i = 0; i < ids.length; i += MAX_CAMPAIGNS) {
             const params = [
