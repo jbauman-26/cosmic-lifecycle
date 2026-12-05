@@ -5,7 +5,8 @@ import { assertReadOnlySql } from './query.js';
 import { assertBalanced, assertNoPersonalColumns, tokenize } from './sql-guard.js';
 import { scrubRows } from './personal.js';
 import { FRESHNESS_ONLY, freshnessTrust, markTable } from './pipeline-tables.js';
-const CONNECT = 'cosmic connect clickhouse --url https://HOST:8443 --user NAME --password-env CLICKHOUSE_PASSWORD';
+import { CLI_COMMAND } from './names.js';
+const CONNECT = CLI_COMMAND + ' connect clickhouse --url https://HOST:8443 --user NAME --password-env CLICKHOUSE_PASSWORD';
 const LOADED_AT = '_fivetran_synced';
 const SYSTEM_DBS = `('system', 'INFORMATION_SCHEMA', 'information_schema')`;
 const PLAIN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -70,7 +71,7 @@ export function clickhouseRun(s, opts = {}) {
         catch (e) {
             const name = e?.name;
             const why = name === 'TimeoutError' || name === 'AbortError' ? `no answer in ${Math.round(timeoutMs / 1000)} seconds` : e instanceof Error && e.message ? e.message : 'no answer';
-            throw new CliError(`Could not reach ClickHouse at ${host}: ${why}.`, 'Check the address and that the service is running, then cosmic doctor.', 'clickhouse_unreachable');
+            throw new CliError(`Could not reach ClickHouse at ${host}: ${why}.`, 'Check the address and that the service is running, then ' + CLI_COMMAND + ' doctor.', 'clickhouse_unreachable');
         }
         if (res.status === 401 || res.status === 403 || /Code: 516\b|AUTHENTICATION_FAILED/.test(text)) {
             throw new CliError(`ClickHouse at ${host} refused the user name or password.`, CONNECT, 'key_rejected');
@@ -81,16 +82,16 @@ export function clickhouseRun(s, opts = {}) {
             if (/Code: 164\b|READONLY/.test(text))
                 throw new CliError(`ClickHouse refused a write: this user is read-only. ${first}`, 'Only SELECT queries can run here.', 'read_only');
             if (/Code: 497\b|ACCESS_DENIED/.test(text))
-                throw new CliError(`This ClickHouse user may not read that. ${first}`, 'cosmic clickhouse tables lists what it can read.', 'not_connected');
+                throw new CliError(`This ClickHouse user may not read that. ${first}`, CLI_COMMAND + ' clickhouse tables lists what it can read.', 'not_connected');
             if (/Code: 159\b|TIMEOUT_EXCEEDED/.test(text))
                 throw new CliError(`The query ran past the server's time limit. ${first}`, 'Narrow the query: fewer rows, or a date filter.', 'query_failed');
-            throw new CliError(`Query failed: ${first || `status ${res.status}`}`, 'cosmic clickhouse tables lists the tables you can use.', 'query_failed');
+            throw new CliError(`Query failed: ${first || `status ${res.status}`}`, CLI_COMMAND + ' clickhouse tables lists the tables you can use.', 'query_failed');
         }
         try {
             return (JSON.parse(text).data ?? []);
         }
         catch {
-            throw new CliError(`ClickHouse at ${host} sent an answer that could not be read: ${text.slice(0, 200).replace(/\s+/g, ' ')}`, 'Run the command again, then cosmic doctor.', 'query_failed');
+            throw new CliError(`ClickHouse at ${host} sent an answer that could not be read: ${text.slice(0, 200).replace(/\s+/g, ' ')}`, 'Run the command again, then ' + CLI_COMMAND + ' doctor.', 'query_failed');
         }
     };
 }
@@ -134,7 +135,7 @@ const sourceOf = (s, tables) => ({ kind: 'clickhouse', host: hostOf(s), tables: 
 export async function clickhouseTables(s, run, opts) {
     const now = opts.now ?? Date.now();
     if (opts.database !== undefined && !PLAIN.test(opts.database))
-        throw new CliError(`Not a database name: ${opts.database}.`, 'cosmic clickhouse tables lists the databases', 'bad_value');
+        throw new CliError(`Not a database name: ${opts.database}.`, CLI_COMMAND + ' clickhouse tables lists the databases', 'bad_value');
     const where = `database NOT IN ${SYSTEM_DBS}${opts.database ? ` AND database = '${opts.database}'` : ''}`;
     const listed = await run(`SELECT database, name, total_rows FROM system.tables WHERE ${where} ORDER BY database, name`);
     const stamped = new Set((await run(`SELECT database, table FROM system.columns WHERE ${where} AND name = '${LOADED_AT}'`)).map((r) => `${r.database}\0${r.table}`));
@@ -171,10 +172,10 @@ export async function assertClickhouseReadOnly(run) {
 export async function clickhouseColumns(s, run, name) {
     const [database, table, ...rest] = name.split('.');
     if (!database || !table || rest.length || !PLAIN.test(database) || !PLAIN.test(table))
-        throw new CliError(`Write the table as DATABASE.TABLE, not ${name}.`, 'cosmic clickhouse tables lists them', 'bad_value');
+        throw new CliError(`Write the table as DATABASE.TABLE, not ${name}.`, CLI_COMMAND + ' clickhouse tables lists them', 'bad_value');
     const cols = await run(`SELECT name, type FROM system.columns WHERE database = '${database}' AND table = '${table}' ORDER BY position`);
     if (!cols.length)
-        throw new CliError(`No table ${name} that this ClickHouse user can read.`, 'cosmic clickhouse tables lists them', 'bad_value');
+        throw new CliError(`No table ${name} that this ClickHouse user can read.`, CLI_COMMAND + ' clickhouse tables lists them', 'bad_value');
     const marked = mark(database, table, cols.map((c) => ({ name: String(c.name), type: String(c.type) })));
     return {
         source: sourceOf(s, [{ database, table }]),
@@ -187,14 +188,14 @@ const TABLE_FUNCTIONS = new Set(['url', 'urlcluster', 'remote', 'remotesecure', 
 // Whole families, so a new variant (icebergS3, s3Cluster, mergeTreeIndex, dictHas) is refused without being listed.
 const OUTSIDE = /^(dict|joinget|remote|cluster|s3|gcs|azureblobstorage|hdfs|iceberg|deltalake|hudi|mergetree)/;
 const WRITE_WORDS = new Set(['insert', 'alter', 'drop', 'truncate', 'create', 'delete', 'update', 'grant', 'revoke', 'attach', 'detach', 'optimize', 'kill', 'rename', 'exchange', 'outfile']);
-const NEXT = 'cosmic clickhouse tables lists the tables, and cosmic clickhouse columns DATABASE.TABLE the columns you can read.';
+const NEXT = CLI_COMMAND + ' clickhouse tables lists the tables, and ' + CLI_COMMAND + ' clickhouse columns DATABASE.TABLE the columns you can read.';
 /** The shared guards point at the local store's commands. Same refusal, with the ClickHouse command to run next. */
 function here(check) {
     try {
         return check();
     }
     catch (e) {
-        if (e instanceof CliError && e.next.startsWith('cosmic schema'))
+        if (e instanceof CliError && e.next.startsWith(CLI_COMMAND + ' schema'))
             throw new CliError(e.message, NEXT, e.code);
         throw e;
     }
@@ -208,7 +209,7 @@ function here(check) {
 export function assertClickhouseSelect(sql) {
     const body = here(() => assertReadOnlySql(sql));
     const refuse = (why, code = 'blocked_object') => {
-        throw new CliError(`Refused: ${why}`, 'Run one plain SELECT on the tables cosmic clickhouse tables lists. Put a name that is also a keyword in double quotes.', code);
+        throw new CliError(`Refused: ${why}`, 'Run one plain SELECT on the tables ' + CLI_COMMAND + ' clickhouse tables lists. Put a name that is also a keyword in double quotes.', code);
     };
     if (body.includes('`'))
         refuse('the query uses backticks. Write names plain or in double quotes.');
@@ -291,7 +292,7 @@ export async function clickhouseChecks(maxDays, opts = {}) {
         return [
             { name: 'clickhouse', ok: true, detail: `${s.user} reads ${r.tables.length} table${r.tables.length === 1 ? '' : 's'} in ${r.source.databases.length} database${r.source.databases.length === 1 ? '' : 's'} on ${r.source.host}` },
             stale.length
-                ? { name: 'clickhouse-freshness', ok: false, detail: `${stale.length} of ${r.tables.length} tables last loaded more than ${maxDays} days ago: ${stale.slice(0, 8).map((t) => `${t.database}.${t.table}`).join(', ')}${stale.length > 8 ? `, and ${stale.length - 8} more` : ''}`, next: 'cosmic clickhouse tables, then check the loader for those tables' }
+                ? { name: 'clickhouse-freshness', ok: false, detail: `${stale.length} of ${r.tables.length} tables last loaded more than ${maxDays} days ago: ${stale.slice(0, 8).map((t) => `${t.database}.${t.table}`).join(', ')}${stale.length > 8 ? `, and ${stale.length - 8} more` : ''}`, next: CLI_COMMAND + ' clickhouse tables, then check the loader for those tables' }
                 : { name: 'clickhouse-freshness', ok: true, detail: `No table is past the ${maxDays}-day limit` },
         ];
     }

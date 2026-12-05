@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { fetchJson, HttpError } from '../http.js';
 import { CliError } from '../errors.js';
+import { CLI_COMMAND } from '../names.js';
 export const SHOPIFY_VERSION = '2026-10';
 const VERSION = SHOPIFY_VERSION;
 // The client secret is posted to this host, so only a real Shopify store address is accepted, on connect and
@@ -21,7 +22,7 @@ export async function shopifyToken(store, clientId, clientSecret) {
         body: new URLSearchParams({ grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret }),
     }, 'Shopify token request');
     if (!body.access_token)
-        throw new CliError('Shopify returned no access token.', 'cosmic connect shopify');
+        throw new CliError('Shopify returned no access token.', CLI_COMMAND + ' connect shopify');
     return body.access_token;
 }
 // Deliberately asks for no personal field. At Level 1 access Shopify refuses
@@ -38,7 +39,7 @@ const ORDERS_QUERY = (sortKey) => `query($c: String, $q: String) {
     }
   }
 }`;
-const SCOPE_NEXT = 'In the Shopify admin open Settings, then Apps and sales channels, then Develop apps, then your app, then Configuration, and add the read_orders scope, plus read_all_orders for orders older than 60 days. Install the app again, then cosmic connect shopify.';
+const SCOPE_NEXT = 'In the Shopify admin open Settings, then Apps and sales channels, then Develop apps, then your app, then Configuration, and add the read_orders scope, plus read_all_orders for orders older than 60 days. Install the app again, then ' + CLI_COMMAND + ' connect shopify.';
 export function scopeDenied(text) {
     const scope = /`?(read_[a-z_]+)`?/.exec(text)?.[1];
     return new CliError(`Shopify did not let this app read orders${scope ? `. It needs the ${scope} scope` : ', because the app is missing a scope'}.`, SCOPE_NEXT, 'scope_denied');
@@ -54,9 +55,9 @@ export function shopifyQueryError(errors) {
     if (denied)
         return scopeDenied(String(denied.message ?? ''));
     if (list.some((e) => e?.extensions?.code === 'THROTTLED')) {
-        return new CliError('Shopify is rate limiting this app.', 'Wait a few minutes, then run cosmic sync again.', 'rate_limited');
+        return new CliError('Shopify is rate limiting this app.', 'Wait a few minutes, then run ' + CLI_COMMAND + ' sync again.', 'rate_limited');
     }
-    return new CliError('Shopify rejected the orders query.', 'cosmic doctor', 'shopify_query');
+    return new CliError('Shopify rejected the orders query.', CLI_COMMAND + ' doctor', 'shopify_query');
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const throttled = (errors) => Array.isArray(errors) && errors.some((e) => e?.extensions?.code === 'THROTTLED');

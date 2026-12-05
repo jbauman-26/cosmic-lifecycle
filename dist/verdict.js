@@ -4,6 +4,7 @@ import { packMetrics } from './metrics.js';
 import { readWorkspace } from './workspace.js';
 import { workspaceName } from './paths.js';
 import { stripeReportCheck } from './stripe-report.js';
+import { CLI_COMMAND } from './names.js';
 // Checks that compare a dataset's own count against something independent, by the table they vouch for.
 // A KPI counts as checked only when, for every table its SQL reads, one of these ran (passed or warned) on a
 // window that includes the month. A check on one table never certifies another (an order count says nothing
@@ -49,7 +50,7 @@ export function parsePeriod(period) {
     const m = PERIOD.exec(period ?? '');
     const year = m ? Number(m[1]) : NaN;
     if (!m || year < 2000 || year > 2100) {
-        throw new CliError(`Not a month: ${period}. Use YYYY-MM, such as 2026-10.`, 'cosmic verdict --period 2026-10', 'bad_value');
+        throw new CliError(`Not a month: ${period}. Use YYYY-MM, such as 2026-10.`, CLI_COMMAND + ' verdict --period 2026-10', 'bad_value');
     }
     const month = Number(m[2]);
     const start = `${m[1]}-${m[2]}-01`;
@@ -141,7 +142,7 @@ async function coverage(db, source, connected, start, end, t, now) {
             const ws = day(w.s);
             const we = day(w.e);
             if (!ws || !we)
-                return out({ last_synced_at: last, data_from: from, reason: `${nameOf(source)} has no recorded sync window (synced before 0.20.0). Sync it again: cosmic sync ${source}.` });
+                return out({ last_synced_at: last, data_from: from, reason: `${nameOf(source)} has no recorded sync window (synced before 0.20.0). Sync it again: ${CLI_COMMAND} sync ${source}.` });
             if (ws > start || we < dayBefore(end, 1))
                 return out({ last_synced_at: last, data_from: from, reason: `${nameOf(source)} was pulled for ${ws} to ${we}, which does not cover the whole month, so it may have gaps.` });
         }
@@ -191,7 +192,7 @@ async function asOfVerdict(db, metrics, checks, connected, t, now) {
         if (!balance || balance.status !== 'pass')
             reasons.push(balance ? `subscriptions_balance ${balance.status === 'fail' ? 'failed' : 'did not run'}: ${balance.detail}` : 'subscriptions_balance did not run.');
         if (reasons.length)
-            next.push('cosmic sync stripe, then cosmic verdict again');
+            next.push(CLI_COMMAND + ' sync stripe, then ' + CLI_COMMAND + ' verdict again');
         let value = null;
         if (!reasons.length) {
             const r = await one(db, AS_OF_KPIS[m.name], [at.slice(0, 10)]);
@@ -248,12 +249,12 @@ export async function verdictFor(db, period, opts = {}) {
             const c = cover.get(s);
             if (!c.covers_period) {
                 reasons.push(c.reason);
-                next.push(c.connected ? `cosmic sync ${s}` : `cosmic connect ${s}`);
+                next.push(c.connected ? `${CLI_COMMAND} sync ${s}` : `${CLI_COMMAND} connect ${s}`);
             }
         }
         for (const c of mine.filter((c) => c.status === 'fail')) {
             reasons.push(failReason(c));
-            next.push(`cosmic reconcile, then fix ${c.name}: ${c.detail}`);
+            next.push(`${CLI_COMMAND} reconcile, then fix ${c.name}: ${c.detail}`);
         }
         // Every table the KPI reads needs its own verifying check, run on a window that includes this month.
         const checkStart = dayBefore(t.today ?? new Date(now).toISOString().slice(0, 10), t.days);
@@ -271,15 +272,15 @@ export async function verdictFor(db, period, opts = {}) {
                 stripeChecks.push({ name: 'stripe_own_report', status: reportCheck.status, detail: reportCheck.detail, expected: reportCheck.expected, actual: reportCheck.actual });
                 if (reportCheck.status === 'fail') {
                     reasons.push(reportCheck.detail);
-                    next.push('cosmic sync stripe, then compare the charges list with Stripe\'s dashboard for the month');
+                    next.push(CLI_COMMAND + ' sync stripe, then compare the charges list with Stripe\'s dashboard for the month');
                 }
                 else if (reportCheck.status === 'skipped') {
                     reasons.push(reportCheck.detail);
-                    next.push('add the read permission "Report runs and report types" to the Stripe key, then cosmic sync stripe');
+                    next.push('add the read permission "Report runs and report types" to the Stripe key, then ' + CLI_COMMAND + ' sync stripe');
                 }
                 else if (/\bnet\b|\brefunded\b/.test(m.sql.replace(/fact_stripe_daily/g, '')) && !reportCheck.netChecked) {
                     reasons.push(`${m.title} uses net after refunds, and Stripe's own report does not reach the last sync yet, so net is not compared. ${reportCheck.detail}`);
-                    next.push('cosmic sync stripe again later, once Stripe\'s report covers the last sync');
+                    next.push(CLI_COMMAND + ' sync stripe again later, once Stripe\'s report covers the last sync');
                 }
                 else
                     fromStripeReport = true;
@@ -302,7 +303,7 @@ export async function verdictFor(db, period, opts = {}) {
                     : verifying.find((c) => c.status === 'skipped')?.detail ?? `${names.join(' or ')} did not run.`;
                 reasons.push(`${m.title} is unchecked for this month: ${why}`);
                 if (!ran.length)
-                    next.push('cosmic sync, then cosmic reconcile');
+                    next.push(CLI_COMMAND + ' sync, then ' + CLI_COMMAND + ' reconcile');
             }
         }
         const status = reasons.length ? 'withheld' : 'reportable';
@@ -345,7 +346,7 @@ export const verdictExit = (v) => (v.kpis.length && !v.withheld ? 0 : VERDICT_WI
 export function formatVerdict(v, opts = {}) {
     const state = v.period_state === 'complete' ? (opts.defaulted ? 'the last finished month' : 'complete month') : v.period_state === 'in_progress' ? 'still running' : 'not started';
     if (!v.kpis.length) {
-        return [`Nothing to report for ${v.period}${opts.defaulted ? ' (the last finished month)' : ''} yet: no source with monthly KPIs has synced.`, ...(opts.connect ? ['Next: connect a source, then sync:', `  ${opts.connect}`, '  cosmic sync'] : ['Next: cosmic doctor'])].join('\n');
+        return [`Nothing to report for ${v.period}${opts.defaulted ? ' (the last finished month)' : ''} yet: no source with monthly KPIs has synced.`, ...(opts.connect ? ['Next: connect a source, then sync:', `  ${opts.connect}`, '  ' + CLI_COMMAND + ' sync'] : ['Next: ' + CLI_COMMAND + ' doctor'])].join('\n');
     }
     const lines = [`${v.workspace === 'default' ? '' : `${v.workspace}, `}${v.period} (${state}): ${v.reportable} reportable, ${v.withheld} withheld.`];
     for (const k of v.kpis) {
@@ -364,6 +365,6 @@ export function formatVerdict(v, opts = {}) {
     if (v.sources.length)
         lines.push('', ...v.sources.map((s) => `${nameOf(s.source)}: ${s.covers_period ? `covers the month, last synced ${s.last_synced_at}` : s.reason}`));
     if (opts.defaulted)
-        lines.push('', 'Another month: cosmic verdict --period YYYY-MM');
+        lines.push('', 'Another month: ' + CLI_COMMAND + ' verdict --period YYYY-MM');
     return lines.join('\n');
 }

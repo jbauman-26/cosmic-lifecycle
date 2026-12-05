@@ -1,5 +1,6 @@
 import { noun, readWorkspace, TYPES } from './workspace.js';
 import { AGENT_PROMPT } from './docs.js';
+import { CLI_COMMAND } from './names.js';
 export const CATALOG = [
     {
         slug: 'klaviyo',
@@ -7,7 +8,7 @@ export const CATALOG = [
         syncs: 'Flows, flow messages, campaigns, segments, daily flow results, Placed Order counts',
         credential: 'Private API key, Read-Only. No profiles scope.',
         setupMinutes: 2,
-        connect: 'cosmic connect klaviyo --key-env KLAVIYO_READ_KEY',
+        connect: CLI_COMMAND + ' connect klaviyo --key-env KLAVIYO_READ_KEY',
         tested: 'Access and the flow report tested on one real send. Revenue on real conversions not yet seen.',
     },
     {
@@ -16,7 +17,7 @@ export const CATALOG = [
         syncs: 'Daily order totals, new and returning orders, monthly repeat-purchase cohorts. No customer records.',
         credential: 'Custom app with read_orders and Level 1 protected customer data (Analytics only).',
         setupMinutes: 15,
-        connect: 'cosmic connect shopify --store NAME.myshopify.com --client-id ID --secret-env SHOPIFY_SECRET',
+        connect: CLI_COMMAND + ' connect shopify --store NAME.myshopify.com --client-id ID --secret-env SHOPIFY_SECRET',
         tested: 'Connected on a real account: yes, a Shopify account with 150 known orders, and every check matched. Not yet run on a store taking real sales.',
     },
     {
@@ -25,7 +26,7 @@ export const CATALOG = [
         syncs: 'Daily sessions, purchases and revenue by channel',
         credential: 'OAuth client id and secret, plus a refresh token with analytics.readonly',
         setupMinutes: 15,
-        connect: 'cosmic connect ga4 --property ID --client-id ID --secret-env NAME --refresh-token-env NAME',
+        connect: CLI_COMMAND + ' connect ga4 --property ID --client-id ID --secret-env NAME --refresh-token-env NAME',
         tested: 'Built and unit tested. Not yet run on live data.',
     },
     {
@@ -34,7 +35,7 @@ export const CATALOG = [
         syncs: 'Daily charges, refunds, failed payments, new and repeat paying customers, subscription starts and ends, MRR. No customer records.',
         credential: 'Restricted key with Read on Charges and Subscriptions. Nothing else.',
         setupMinutes: 3,
-        connect: 'cosmic connect stripe --key-env STRIPE_READ_KEY',
+        connect: CLI_COMMAND + ' connect stripe --key-env STRIPE_READ_KEY',
         tested: 'Connected on a real account: yes, and every total matched the Stripe API. Refunds and several currencies are unit tested only. Not yet run on an account taking real payments.',
     },
     {
@@ -43,7 +44,7 @@ export const CATALOG = [
         syncs: 'Daily spend, impressions, clicks, and the purchases and purchase value Meta attributes to its ads, by campaign. No audiences, people or creative.',
         credential: 'System user access token with ads_read only, plus the ad account id.',
         setupMinutes: 10,
-        connect: 'cosmic connect meta --account ID --token-env META_ADS_TOKEN',
+        connect: CLI_COMMAND + ' connect meta --account ID --token-env META_ADS_TOKEN',
         tested: 'Written from the Ads Insights API docs (v27.0) and unit tested against the responses those docs describe. Not yet run on a live ad account.',
     },
     {
@@ -52,7 +53,7 @@ export const CATALOG = [
         syncs: 'Daily cost, impressions, clicks, and the conversions and conversion value Google attributes to its ads, by campaign and by ad group. No audiences, keywords, search terms, people or creative.',
         credential: 'OAuth client id and secret, plus a refresh token from Google sign-in with the adwords scope. Only read calls are made.',
         setupMinutes: 10,
-        connect: 'cosmic connect google-ads --customer 123-456-7890 --client-id ID --secret-env NAME --refresh-token-env NAME',
+        connect: CLI_COMMAND + ' connect google-ads --customer 123-456-7890 --client-id ID --secret-env NAME --refresh-token-env NAME',
         tested: 'Written from the Google Ads API docs (v26) and unit tested against the responses those docs describe. Not yet run on a live account.',
     },
     {
@@ -61,7 +62,7 @@ export const CATALOG = [
         syncs: 'Daily clicks and impressions on Google for your products, split into free listings and Shopping ads, with the conversions and conversion value Google reports for free listings. Plus a daily count of products by status: eligible, limited, pending and disapproved. Counts only: no product ids, titles or prices.',
         credential: 'OAuth client id and secret, plus a refresh token from Google sign-in with the content scope. Google has no read-only Merchant scope; only read calls are made.',
         setupMinutes: 10,
-        connect: 'cosmic connect google-merchant-center --account 123456789 --client-id ID --secret-env NAME --refresh-token-env NAME',
+        connect: CLI_COMMAND + ' connect google-merchant-center --account 123456789 --client-id ID --secret-env NAME --refresh-token-env NAME',
         tested: 'Written from the Merchant API Reports v1 docs and unit tested against the responses those docs describe. Not yet run on a live account.',
     },
     {
@@ -70,7 +71,7 @@ export const CATALOG = [
         syncs: 'Daily spend, impressions, clicks, and the conversions and revenue Microsoft attributes to its ads, by campaign. No audiences, keywords, search terms, people or creative.',
         credential: 'Microsoft Entra app client id and secret, a refresh token from Microsoft sign-in with msads.manage, and a Microsoft Advertising developer token. Only read calls are made.',
         setupMinutes: 15,
-        connect: 'cosmic connect microsoft-ads --account ID --client-id ID --secret-env NAME --refresh-token-env NAME --developer-token-env NAME',
+        connect: CLI_COMMAND + ' connect microsoft-ads --account ID --client-id ID --secret-env NAME --refresh-token-env NAME --developer-token-env NAME',
         tested: 'Written from the Bing Ads API v13 REST docs and unit tested against the responses those docs describe. Not yet run on a live account.',
     },
     {
@@ -79,7 +80,7 @@ export const CATALOG = [
         syncs: 'Daily spend, impressions, clicks, and the website conversions and conversion value LinkedIn attributes to its ads, by campaign. No audiences, creatives or member data.',
         credential: 'LinkedIn developer app client id and secret, plus a refresh token from LinkedIn sign-in with r_ads and r_ads_reporting. Only read calls are made.',
         setupMinutes: 10,
-        connect: 'cosmic connect linkedin-ads --account ID --client-id ID --secret-env NAME --refresh-token-env NAME',
+        connect: CLI_COMMAND + ' connect linkedin-ads --account ID --client-id ID --secret-env NAME --refresh-token-env NAME',
         tested: 'Written from the LinkedIn Marketing API docs (version 202611) and unit tested against the responses those docs describe. Not yet run on a live ad account.',
     },
     {
@@ -88,7 +89,7 @@ export const CATALOG = [
         syncs: 'Daily spend, impressions, clicks, and the purchases and purchase value Reddit attributes to its ads, by campaign. No audiences, communities, keywords, people or creative.',
         credential: 'Developer app id and secret, plus a refresh token from Reddit sign-in with the adsread scope. Only read calls are made.',
         setupMinutes: 10,
-        connect: 'cosmic connect reddit-ads --account a2_abc123 --client-id ID --secret-env NAME --refresh-token-env NAME',
+        connect: CLI_COMMAND + ' connect reddit-ads --account a2_abc123 --client-id ID --secret-env NAME --refresh-token-env NAME',
         tested: 'Written from the Reddit Ads API docs (v3) and unit tested against the responses those docs describe. Not yet run on a live ad account.',
     },
     {
@@ -97,7 +98,7 @@ export const CATALOG = [
         syncs: 'Daily spend, impressions, swipe-ups, and the purchases and purchase value Snapchat attributes to its ads, by campaign. No audiences, creatives, people or pixel events.',
         credential: 'OAuth client id and secret, plus a refresh token from Snapchat sign-in with the snapchat-marketing-api scope. Only read calls are made.',
         setupMinutes: 10,
-        connect: 'cosmic connect snapchat-ads --account AD_ACCOUNT_ID --client-id ID --secret-env NAME --refresh-token-env NAME',
+        connect: CLI_COMMAND + ' connect snapchat-ads --account AD_ACCOUNT_ID --client-id ID --secret-env NAME --refresh-token-env NAME',
         tested: 'Written from the Snapchat Marketing API docs (v1) and unit tested against the responses those docs describe. Not yet run on a live ad account.',
     },
     {
@@ -106,7 +107,7 @@ export const CATALOG = [
         syncs: 'Daily spend, impressions, clicks, and the website purchases and purchase value TikTok attributes to its ads, by campaign. No audiences, creatives or people.',
         credential: 'Long-term advertiser access token from an app with the Reporting permission, plus the advertiser id and app id. Only read calls are made.',
         setupMinutes: 10,
-        connect: 'cosmic connect tiktok-ads --account ADVERTISER_ID --app-id ID --token-env NAME',
+        connect: CLI_COMMAND + ' connect tiktok-ads --account ADVERTISER_ID --app-id ID --token-env NAME',
         tested: 'Written from the TikTok API for Business docs (v1.3) and unit tested against the responses those docs describe. Not yet run on a live ad account.',
     },
     {
@@ -115,7 +116,7 @@ export const CATALOG = [
         syncs: 'Daily spend, impressions, clicks, and the checkouts and checkout value Pinterest attributes to its ads, by campaign. No audiences, pins, creatives or people.',
         credential: 'Pinterest app id and secret, plus a refresh token from Pinterest sign-in with the ads:read scope. Only read calls are made.',
         setupMinutes: 10,
-        connect: 'cosmic connect pinterest-ads --account AD_ACCOUNT_ID --client-id ID --secret-env NAME --refresh-token-env NAME',
+        connect: CLI_COMMAND + ' connect pinterest-ads --account AD_ACCOUNT_ID --client-id ID --secret-env NAME --refresh-token-env NAME',
         tested: 'Written from the Pinterest API v5 docs (spec 5.32.0) and unit tested against the responses those docs describe. Not yet run on a live ad account.',
     },
 ];
@@ -127,7 +128,7 @@ export const HUBSPOT = {
     syncs: 'Daily deals created, won and lost with amounts, open pipeline by stage, and new contacts by original source and lifecycle stage. Counts only: no contact, company or deal record, and no name, email or phone is ever requested.',
     credential: 'Private app access token with crm.objects.deals.read and crm.objects.contacts.read. Nothing else.',
     setupMinutes: 5,
-    connect: 'cosmic connect hubspot --token-env HUBSPOT_TOKEN',
+    connect: CLI_COMMAND + ' connect hubspot --token-env HUBSPOT_TOKEN',
     tested: 'Written from the HubSpot CRM API v3 docs and unit tested against the responses those docs describe. Not yet run on a real portal.',
 };
 export const ALL_NATIVE = [...CATALOG, HUBSPOT];
@@ -157,7 +158,7 @@ export async function sourceStatus(config, hasKey, db) {
             connected,
             lastSync: l?.at ?? null,
             lastStatus: l?.status ?? null,
-            next: !config ? 'cosmic init' : !connected ? s.connect : !l ? 'cosmic sync' : null,
+            next: !config ? CLI_COMMAND + ' init' : !connected ? s.connect : !l ? CLI_COMMAND + ' sync' : null,
         };
     });
     // Custom sources exist once a CSV has been imported, and are refreshed by importing again.
@@ -178,15 +179,15 @@ export async function sourceStatus(config, hasKey, db) {
 // 0.21.0: the easy path, for every connect hint. The agent runs the setup and asks for keys as environment variables.
 export const EASY_SETUP = `Easiest: in Claude Code, Cursor or Codex, paste "${AGENT_PROMPT}" Your agent connects each source and never asks you to paste a key into the chat.`;
 // Any tool not in the catalog can still be brought in as daily totals.
-export const CUSTOM_SOURCE_NOTE = 'Any other source: export daily totals to CSV, then cosmic sources import NAME --csv FILE. Columns that look like personal data are refused.';
+export const CUSTOM_SOURCE_NOTE = 'Any other source: export daily totals to CSV, then ' + CLI_COMMAND + ' sources import NAME --csv FILE. Columns that look like personal data are refused.';
 // The setup playbook ships inside the CLI, so it always matches the installed version.
-export const QUICKSTART_COMMAND = 'cosmic docs quickstart';
+export const QUICKSTART_COMMAND = CLI_COMMAND + ' docs quickstart';
 // The text a person pastes into Claude Code, Cursor or Codex to have their agent run a kit.
 export function kitPrompt(kit) {
     return [
         `Run the Cosmic Lifecycle "${kit.title}" kit for my ${noun()}.`,
-        `If \`cosmic\` is not set up yet, follow the output of \`${QUICKSTART_COMMAND}\` first, connecting ${kit.needs.join(' and ')}. The CLI ships inside the Cosmic AI app and Cosmic Cloud.`,
-        `Then run \`cosmic kits add ${kit.name}\` and follow lifecycle-kits/${kit.name}/AGENT.md in order, including the Verify checklist.`,
+        `If \`${CLI_COMMAND}\` is not set up yet, follow the output of \`${QUICKSTART_COMMAND}\` first, connecting ${kit.needs.join(' and ')}. The CLI ships inside the Cosmic AI app and Cosmic Cloud.`,
+        `Then run \`${CLI_COMMAND} kits add ${kit.name}\` and follow lifecycle-kits/${kit.name}/AGENT.md in order, including the Verify checklist.`,
         'Never ask me to paste a key into this chat. Use environment variables.',
     ].join(' ');
 }

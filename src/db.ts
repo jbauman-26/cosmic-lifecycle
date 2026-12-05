@@ -7,6 +7,7 @@ import { readConfig } from './config.js'
 import { getSecret } from './secrets.js'
 import { CliError } from './errors.js'
 import { acquireWriteLock } from './lock.js'
+import { CLI_COMMAND } from './names.js'
 
 export type Row = Record<string, unknown>
 export type Tx = { query(sql: string, params?: unknown[]): Promise<Row[]> }
@@ -125,7 +126,7 @@ export async function openDb(): Promise<Db> {
     // A PGlite folder opened by two processes at once is damaged for good, and a
     // reader is no safer than a writer: each runs its own Postgres on the files.
     // So every open takes the store lock, waiting a short while for the holder.
-    const release = await acquireWriteLock(`open: ${process.argv.slice(2, 4).join(' ') || 'cosmic'}`)
+    const release = await acquireWriteLock(`open: ${process.argv.slice(2, 4).join(' ') || CLI_COMMAND}`)
     try {
       mkdirSync(localDbPath(), { recursive: true, mode: 0o700 })
       const client = new PGlite(localDbPath())
@@ -136,13 +137,13 @@ export async function openDb(): Promise<Db> {
       if (e instanceof CliError) throw e
       throw new CliError(
         `The local database will not open: ${e instanceof Error ? e.message : String(e)}`,
-        `It may have been damaged, for example by two programs opening it at once. Move ${localDbPath()} aside and keep it, then run cosmic init and cosmic sync to rebuild from your sources.`,
+        `It may have been damaged, for example by two programs opening it at once. Move ${localDbPath()} aside and keep it, then run ${CLI_COMMAND} init and ${CLI_COMMAND} sync to rebuild from your sources.`,
         'store_damaged',
       )
     }
   }
   const url = getSecret('database-url')
-  if (!url) throw new CliError('No database URL saved.', 'Set LIFECYCLE_DATABASE_URL, or run cosmic init for the local database.', 'no_database')
+  if (!url) throw new CliError('No database URL saved.', 'Set LIFECYCLE_DATABASE_URL, or run ' + CLI_COMMAND + ' init for the local database.', 'no_database')
   const schema = dbSchema()
   // With LIFECYCLE_DB_SCHEMA set, reads and writes both land in that schema.
   return wrapPg(new pg.Pool({ connectionString: url, max: 2 }) as unknown as PgPool, schema)

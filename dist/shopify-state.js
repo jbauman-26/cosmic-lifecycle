@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { CliError } from './errors.js';
+import { CLI_COMMAND } from './names.js';
 // 0.15.0: what an incremental Shopify sync needs to rebuild only the days and cohorts an edited order touches.
 //
 // An order edited today belongs to a past day, and whether it counted as new or returning depends on that
@@ -16,7 +17,7 @@ export const KEY_ENV = 'LIFECYCLE_SHOPIFY_CUSTOMER_KEY';
 export const newCustomerKey = () => randomBytes(32).toString('hex');
 export function checkCustomerKey(key) {
     if (!/^[0-9a-f]{64}$/i.test(key)) {
-        throw new CliError(`${KEY_ENV} is not a store key. It is 64 hex characters, made by the app or by cosmic sync.`, `Unset ${KEY_ENV} to let cosmic sync make one, or pass the one the app made.`, 'bad_customer_key');
+        throw new CliError(`${KEY_ENV} is not a store key. It is 64 hex characters, made by the app or by ${CLI_COMMAND} sync.`, `Unset ${KEY_ENV} to let ${CLI_COMMAND} sync make one, or pass the one the app made.`, 'bad_customer_key');
     }
     return key.toLowerCase();
 }
@@ -33,7 +34,7 @@ export function keyer(key) {
 }
 export function stateRow(o, k) {
     if (!o.id)
-        throw new CliError('Shopify sent an order without an id.', 'cosmic sync --full', 'shopify_query');
+        throw new CliError('Shopify sent an order without an id.', CLI_COMMAND + ' sync --full', 'shopify_query');
     return {
         orderKey: k.id(o.id),
         customerKey: o.customer ? k.id(o.customer.id) : null,
