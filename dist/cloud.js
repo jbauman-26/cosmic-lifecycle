@@ -3,6 +3,7 @@ import { isPersonalColumn } from './personal.js';
 import { sourceOfSchema } from './warehouse-names.js';
 import { getSetting } from './config.js';
 import { COSMIC_CLOUD_TOKEN_ENV, envName, getSecret, useKeychain } from './secrets.js';
+import { CLI_COMMAND } from './names.js';
 // Starstead Cloud: the hosted copy of a store's warehouse. `cosmic login` saves the Cloud
 // address in config.json and the store token in the keychain. From then on `--cloud` on a
 // read command asks Cloud instead of this machine's database.
@@ -24,7 +25,7 @@ export const CLOUD_TOKEN_ENV = envName('cloud-token');
 const TIMEOUT_MS = 30_000;
 // Logout asks Cloud once to revoke the token, and never waits longer than this for the answer.
 export const REVOKE_TIMEOUT_MS = 5_000;
-const LOGIN_NEXT = 'cosmic login';
+const LOGIN_NEXT = CLI_COMMAND + ' login';
 const isLoopback = (host) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
 // Accepts the site address with or without /api/v1 on the end, and returns it without.
 export function normalizeCloudUrl(raw) {
@@ -33,12 +34,12 @@ export function normalizeCloudUrl(raw) {
         u = new URL(raw.trim());
     }
     catch {
-        throw new CliError('That is not a web address.', `cosmic login --url ${DEFAULT_CLOUD_URL}`, 'bad_url');
+        throw new CliError('That is not a web address.', `${CLI_COMMAND} login --url ${DEFAULT_CLOUD_URL}`, 'bad_url');
     }
     if (u.username || u.password || u.search || u.hash)
-        throw new CliError('The Cloud address must be a plain address, with no sign-in, query or fragment in it.', `cosmic login --url ${DEFAULT_CLOUD_URL}`, 'bad_url');
+        throw new CliError('The Cloud address must be a plain address, with no sign-in, query or fragment in it.', `${CLI_COMMAND} login --url ${DEFAULT_CLOUD_URL}`, 'bad_url');
     if (u.protocol !== 'https:' && !(u.protocol === 'http:' && isLoopback(u.hostname))) {
-        throw new CliError('The Cloud address must start with https, so the workspace token is never sent in the clear.', `cosmic login --url ${DEFAULT_CLOUD_URL}`, 'bad_url');
+        throw new CliError('The Cloud address must start with https, so the workspace token is never sent in the clear.', `${CLI_COMMAND} login --url ${DEFAULT_CLOUD_URL}`, 'bad_url');
     }
     const path = u.pathname.replace(/\/+$/, '').replace(/\/api\/v1$/, '');
     return `${u.origin}${path}`;
@@ -103,7 +104,7 @@ export function tokenExpiry(reply) {
         return none;
     const date = localDate(when);
     const renewSoon = daysLeft !== null && daysLeft <= RENEW_WITHIN_DAYS;
-    return { reported: true, expiresAt: clean(String(raw), 40), date, daysLeft, renewSoon, text: renewSoon ? `Expires ${date}. Run cosmic login to renew it.` : `Expires ${date}` };
+    return { reported: true, expiresAt: clean(String(raw), 40), date, daysLeft, renewSoon, text: renewSoon ? `Expires ${date}. Run ${CLI_COMMAND} login to renew it.` : `Expires ${date}` };
 }
 const list = (body, key) => (Array.isArray(body) ? body : Array.isArray(body?.[key]) ? body[key] : []);
 export class CloudClient {
@@ -127,7 +128,7 @@ export class CloudClient {
         }
         // A token is plain printable text. Anything else cannot go in a header, and is not a token.
         if (!/^[\x21-\x7e]+$/.test(token))
-            throw new CliError('That token has spaces, line breaks or other characters a token never has.', 'Copy the token again from Starstead Cloud under Settings, export it, then run cosmic login again.', 'bad_token');
+            throw new CliError('That token has spaces, line breaks or other characters a token never has.', 'Copy the token again from Starstead Cloud under Settings, export it, then run ' + CLI_COMMAND + ' login again.', 'bad_token');
         this.token = token;
         this.fetchFn = opts.fetch ?? fetch;
         this.timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
@@ -150,7 +151,7 @@ export class CloudClient {
         }
         catch (e) {
             const why = e instanceof Error && e.name === 'TimeoutError' ? 'it did not answer in time' : 'it could not be reached';
-            throw new CliError(`Starstead Cloud did not answer: ${why}.`, 'Check the network and the address in cosmic cloud status, then run this again.', 'cloud_unreachable');
+            throw new CliError(`Starstead Cloud did not answer: ${why}.`, 'Check the network and the address in ' + CLI_COMMAND + ' cloud status, then run this again.', 'cloud_unreachable');
         }
     }
     async call(c) {
@@ -167,7 +168,7 @@ export class CloudClient {
         if (res.ok)
             return body ?? {};
         if (res.status >= 300 && res.status < 400)
-            throw new CliError('Starstead Cloud answered with a redirect, which this CLI does not follow.', 'Check the address: cosmic cloud status', 'bad_url');
+            throw new CliError('Starstead Cloud answered with a redirect, which this CLI does not follow.', 'Check the address: ' + CLI_COMMAND + ' cloud status', 'bad_url');
         const err = body?.error && typeof body.error === 'object' ? body.error : {};
         const code = typeof err.code === 'string' ? err.code : '';
         const message = typeof err.message === 'string' ? this.scrub(err.message) : '';
@@ -175,7 +176,7 @@ export class CloudClient {
         const wait = Number.isFinite(retry) && retry > 0 ? `Wait ${Math.ceil(retry)} seconds, then run this again.` : 'Wait a minute, then run this again.';
         // Cloud answers 401 for a token that has expired or was revoked, and says nothing more, so neither does this.
         if (res.status === 401)
-            throw new CliError('Starstead Cloud refused the sign-in token. It has expired or was revoked.', 'Run cosmic login to sign in again.', 'unauthorized');
+            throw new CliError('Starstead Cloud refused the sign-in token. It has expired or was revoked.', 'Run ' + CLI_COMMAND + ' login to sign in again.', 'unauthorized');
         // Cloud answers 404 not_found for a route it does not have. Named 404s, such as unknown_metric, pass through.
         if (res.status === 404 && (!code || code === 'not_found'))
             throw new CliError(`Starstead Cloud does not have this yet (${route}).`, 'It is being built. Until then, run the command without --cloud to use the data on this machine.', 'not_built');
@@ -187,7 +188,7 @@ export class CloudClient {
             throw new CliError(message || 'Another change to this workspace is running on Starstead Cloud.', wait, 'busy');
         if (code)
             throw new CliError(message || `Starstead Cloud refused the request (${code}).`, res.status >= 500 ? 'Run this again in a moment.' : 'Fix the request, then run this again.', code);
-        throw new CliError(`Starstead Cloud answered with status ${res.status}.`, 'Run this again in a moment, then cosmic cloud status.', 'cloud_error');
+        throw new CliError(`Starstead Cloud answered with status ${res.status}.`, 'Run this again in a moment, then ' + CLI_COMMAND + ' cloud status.', 'cloud_error');
     }
     fivetran() {
         return this.call({ method: 'GET', path: '/fivetran' });
@@ -309,7 +310,7 @@ export async function verifiedCloudWorkspace(url, token, fetchFn) {
     const client = new CloudClient({ url, token, fetch: fetchFn });
     const r = await client.store();
     if (!r?.store || typeof r.store.name !== 'string')
-        throw new CliError('That address answered, but not like Starstead Cloud.', 'Check the address, then run cosmic login again.', 'bad_url');
+        throw new CliError('That address answered, but not like Starstead Cloud.', 'Check the address, then run ' + CLI_COMMAND + ' login again.', 'bad_url');
     return { url: client.url, store: { id: clean(String(r.store.id ?? ''), 80), name: clean(r.store.name, 120) }, connections: Array.isArray(r.connections) ? r.connections : [], expiry: tokenExpiry(r) };
 }
 // Keep the original programmatic login summary for consumers of the Cloud client.
@@ -325,7 +326,7 @@ async function devicePost(url, path, body, fetchFn) {
     }
     catch (e) {
         const why = e instanceof Error && e.name === 'TimeoutError' ? 'it did not answer in time' : 'it could not be reached';
-        throw new CliError(`Starstead Cloud did not answer: ${why}.`, 'Check the network, then run cosmic login again.', 'cloud_unreachable');
+        throw new CliError(`Starstead Cloud did not answer: ${why}.`, 'Check the network, then run ' + CLI_COMMAND + ' login again.', 'cloud_unreachable');
     }
     let parsed = null;
     try {
@@ -335,9 +336,9 @@ async function devicePost(url, path, body, fetchFn) {
         parsed = null;
     }
     if (res.status === 404 || res.status === 405)
-        throw new CliError('This Starstead Cloud address does not offer browser sign-in.', 'Check the address, or sign in with a token: cosmic login --token-env YOUR_VAR', 'not_built');
+        throw new CliError('This Starstead Cloud address does not offer browser sign-in.', 'Check the address, or sign in with a token: ' + CLI_COMMAND + ' login --token-env YOUR_VAR', 'not_built');
     if (res.status >= 300 && res.status < 400)
-        throw new CliError('Starstead Cloud answered with a redirect, which this CLI does not follow.', 'Check the address, then run cosmic login again.', 'bad_url');
+        throw new CliError('Starstead Cloud answered with a redirect, which this CLI does not follow.', 'Check the address, then run ' + CLI_COMMAND + ' login again.', 'bad_url');
     // Whole seconds to wait, from Retry-After or the error body. Only a plain number of seconds is read.
     const header = res.headers.get('retry-after');
     const seconds = Number(header && /^\s*\d+\s*$/.test(header) ? header : parsed?.error?.retry_after_seconds);
@@ -363,12 +364,12 @@ export async function startDeviceLogin(url, opts = {}) {
     if (r.status === 429) {
         // Cloud says how long to wait (Retry-After). An older Cloud does not, and its window is an hour.
         const said = safeSentence(r.body?.error?.message);
-        throw new CliError(said || 'Too many sign-in attempts from this network.', r.retryAfter ? `Wait ${waitWords(r.retryAfter)}, then run cosmic login again.` : 'Wait up to an hour, then run cosmic login again.', 'rate_limited');
+        throw new CliError(said || 'Too many sign-in attempts from this network.', r.retryAfter ? `Wait ${waitWords(r.retryAfter)}, then run ${CLI_COMMAND} login again.` : 'Wait up to an hour, then run ' + CLI_COMMAND + ' login again.', 'rate_limited');
     }
     const b = r.body ?? {};
     const verificationUri = webAddress(b.verification_uri, base) ?? `${base}/device`;
     if (r.status !== 200 || typeof b.device_code !== 'string' || typeof b.user_code !== 'string')
-        throw new CliError('That address answered, but not like Starstead Cloud sign-in.', 'Check the address, then run cosmic login again.', 'cloud_error');
+        throw new CliError('That address answered, but not like Starstead Cloud sign-in.', 'Check the address, then run ' + CLI_COMMAND + ' login again.', 'cloud_error');
     return { deviceCode: b.device_code, userCode: clean(b.user_code, 20), verificationUri, verificationUriComplete: webAddress(b.verification_uri_complete, base) ?? verificationUri, expiresIn: Number(b.expires_in) > 0 ? Number(b.expires_in) : 600, interval: Number(b.interval) > 0 ? Number(b.interval) : 5 };
 }
 // Asks until the person allows or denies it, or the code runs out. Waits the server's interval between
@@ -378,7 +379,7 @@ export async function waitForDeviceLogin(url, start, opts = {}) {
     const now = opts.now ?? Date.now;
     const base = normalizeCloudUrl(url);
     let interval = start.interval;
-    const expired = () => new CliError('The sign-in code ran out before it was allowed.', 'Run cosmic login again.', 'login_expired');
+    const expired = () => new CliError('The sign-in code ran out before it was allowed.', 'Run ' + CLI_COMMAND + ' login again.', 'login_expired');
     for (;;) {
         if (now() >= start.expiresAt)
             throw expired();
@@ -391,13 +392,13 @@ export async function waitForDeviceLogin(url, start, opts = {}) {
             return { token: b.token, organization: name(b.organization), store: name(b.store), role: typeof b.role === 'string' ? clean(b.role, 40) : null, email: typeof b.email === 'string' ? clean(b.email, 200) : null };
         }
         if (status === 'denied')
-            throw new CliError('The sign-in was denied in the browser.', 'If that was not you, nothing was shared. To sign in, run cosmic login again.', 'login_denied');
+            throw new CliError('The sign-in was denied in the browser.', 'If that was not you, nothing was shared. To sign in, run ' + CLI_COMMAND + ' login again.', 'login_denied');
         if (status === 'expired')
             throw expired();
         if (status === 'slow_down')
             interval += 5;
         else if (status !== 'pending')
-            throw new CliError(`Starstead Cloud gave an answer this CLI does not know (status ${r.status}).`, 'Run cosmic login again in a moment.', 'cloud_error');
+            throw new CliError(`Starstead Cloud gave an answer this CLI does not know (status ${r.status}).`, 'Run ' + CLI_COMMAND + ' login again in a moment.', 'cloud_error');
         await sleep(interval * 1000);
     }
 }

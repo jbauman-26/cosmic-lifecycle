@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { fetchJson, HttpError } from '../http.js'
 import { CliError } from '../errors.js'
 import { apiBase } from './api-base.js'
+import { CLI_COMMAND } from '../names.js'
 
 const API = 'https://api.stripe.com/v1'
 
@@ -81,7 +82,7 @@ export function parseActivityCsv(csv: string): ActivityRow[] {
   if (!lines.length) return []
   const head = csvLine(lines[0]!)
   const idx = ACTIVITY_COLUMNS.map((c) => head.indexOf(c))
-  if (idx.some((i) => i < 0)) throw new CliError('Stripe\'s activity report did not have the expected columns.', 'cosmic feedback "stripe activity report columns"', 'stripe_report_columns')
+  if (idx.some((i) => i < 0)) throw new CliError('Stripe\'s activity report did not have the expected columns.', CLI_COMMAND + ' feedback "stripe activity report columns"', 'stripe_report_columns')
   const [cat, cur, gross, created, own] = idx as [number, number, number, number, number]
   return lines.slice(1).map((l) => {
     const f = csvLine(l)
@@ -168,7 +169,7 @@ export class Stripe {
   }
 
   async reportRows(url: string): Promise<ActivityRow[]> {
-    if (!/^https:\/\/files\.stripe\.com\//.test(url)) throw new CliError('Stripe gave a report file address that is not on files.stripe.com.', 'cosmic feedback "stripe report url"', 'stripe_report_url')
+    if (!/^https:\/\/files\.stripe\.com\//.test(url)) throw new CliError('Stripe gave a report file address that is not on files.stripe.com.', CLI_COMMAND + ' feedback "stripe report url"', 'stripe_report_url')
     return parseActivityCsv(await this.textFetcher(url, { headers: { authorization: `Bearer ${this.key}` } }, 'Stripe report file request'))
   }
 

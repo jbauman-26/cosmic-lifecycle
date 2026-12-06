@@ -9,6 +9,7 @@ import { Klaviyo } from './sources/klaviyo.js';
 import { fetchOrderCount, shopifyToken } from './sources/shopify.js';
 import { getSecret } from './secrets.js';
 import { readConfig } from './config.js';
+import { CLI_COMMAND } from './names.js';
 const none = z.object({}).strict();
 const define = (t) => t;
 export const TOOLS = [
@@ -73,10 +74,10 @@ export function saveRun(run) {
 export async function runTool(id, rawInput, ctx, now = () => new Date()) {
     const tool = TOOLS.find((t) => t.id === id);
     if (!tool)
-        throw new CliError(`No tool named ${id}.`, 'cosmic tools catalog', 'unknown_tool');
+        throw new CliError(`No tool named ${id}.`, CLI_COMMAND + ' tools catalog', 'unknown_tool');
     const parsed = tool.input.safeParse(rawInput ?? {});
     if (!parsed.success)
-        throw new CliError(`Bad input for ${id}: ${parsed.error.issues.map((x) => `${x.path.join('.') || 'input'} ${x.message}`).join('; ')}`, `cosmic tools catalog`, 'bad_input');
+        throw new CliError(`Bad input for ${id}: ${parsed.error.issues.map((x) => `${x.path.join('.') || 'input'} ${x.message}`).join('; ')}`, `${CLI_COMMAND} tools catalog`, 'bad_input');
     const run = { id: randomUUID().slice(0, 8), tool: id, input: parsed.data, status: 'succeeded', startedAt: now().toISOString(), finishedAt: '', request: toolRequest(tool.provider, id, parsed.data) };
     try {
         run.output = await tool.run(parsed.data, ctx);
@@ -91,7 +92,7 @@ export async function runTool(id, rawInput, ctx, now = () => new Date()) {
 export function getRun(id) {
     const p = join(runsDir(), `${id.replace(/[^\w-]/g, '')}.json`);
     if (!existsSync(p))
-        throw new CliError(`No run ${id}.`, 'cosmic tools runs', 'unknown_run');
+        throw new CliError(`No run ${id}.`, CLI_COMMAND + ' tools runs', 'unknown_run');
     return JSON.parse(readFileSync(p, 'utf8'));
 }
 export function listRuns(limit = 20) {
@@ -135,14 +136,14 @@ export function defaultToolContext() {
         klaviyo: () => {
             const key = getSecret('klaviyo-read-key');
             if (!key)
-                throw new CliError('Klaviyo is not connected.', 'cosmic connect klaviyo --key-env NAME', 'missing_secret');
+                throw new CliError('Klaviyo is not connected.', CLI_COMMAND + ' connect klaviyo --key-env NAME', 'missing_secret');
             return new Klaviyo(key);
         },
         shopify: async () => {
             const config = readConfig();
             const secret = getSecret('shopify-client-secret');
             if (!config.shopify || !secret)
-                throw new CliError('Shopify is not connected.', 'cosmic connect shopify --store NAME.myshopify.com --client-id ID --secret-env NAME', 'missing_secret');
+                throw new CliError('Shopify is not connected.', CLI_COMMAND + ' connect shopify --store NAME.myshopify.com --client-id ID --secret-env NAME', 'missing_secret');
             return { store: config.shopify.store, token: await shopifyToken(config.shopify.store, config.shopify.clientId, secret) };
         },
     };

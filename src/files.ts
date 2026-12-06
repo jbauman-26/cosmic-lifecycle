@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpat
 import { basename, join, relative, resolve, sep } from 'node:path'
 import { appHome, ensureHome } from './paths.js'
 import { CliError } from './errors.js'
+import { CLI_COMMAND } from './names.js'
 
 // Files: every report, dashboard and plan the CLI writes is also kept here, by date,
 // so an agent can find last week's audit. `files pull` downloads the dashboard the daily
@@ -16,7 +17,7 @@ function safePath(rel: string) {
   const real = (x: string) => (existsSync(x) ? realpathSync(x) : x)
   const root = real(resolve(filesDir()))
   const p = real(resolve(root, rel))
-  if (p !== root && !p.startsWith(root + sep)) throw new CliError('That path is outside the files folder.', 'cosmic files ls', 'bad_path')
+  if (p !== root && !p.startsWith(root + sep)) throw new CliError('That path is outside the files folder.', CLI_COMMAND + ' files ls', 'bad_path')
   return p
 }
 
@@ -55,13 +56,13 @@ export function listFiles(sub = '') {
 
 export function readFile(rel: string) {
   const p = safePath(rel)
-  if (!existsSync(p) || statSync(p).isDirectory()) throw new CliError(`No file ${rel}.`, 'cosmic files ls', 'missing_file')
+  if (!existsSync(p) || statSync(p).isDirectory()) throw new CliError(`No file ${rel}.`, CLI_COMMAND + ' files ls', 'missing_file')
   return readFileSync(p, 'utf8')
 }
 
 export function getFile(rel: string, dir: string) {
   const p = safePath(rel)
-  if (!existsSync(p)) throw new CliError(`No file ${rel}.`, 'cosmic files ls', 'missing_file')
+  if (!existsSync(p)) throw new CliError(`No file ${rel}.`, CLI_COMMAND + ' files ls', 'missing_file')
   mkdirSync(dir, { recursive: true })
   const dest = join(dir, basename(p))
   copyFileSync(p, dest)
@@ -72,11 +73,11 @@ export const CLOUD_ARTIFACT = 'lifecycle-dashboard'
 
 // Downloads the dashboard artifact from the latest successful daily sync in your repo.
 export function pullCloud(repo: string | undefined) {
-  if (!repo) throw new CliError('No sync repo is set.', 'cosmic config set deploy.repo OWNER/NAME', 'no_repo')
+  if (!repo) throw new CliError('No sync repo is set.', CLI_COMMAND + ' config set deploy.repo OWNER/NAME', 'no_repo')
   const list = spawnSync('gh', ['run', 'list', '--repo', repo, '--workflow', 'sync.yml', '--status', 'success', '--limit', '1', '--json', 'databaseId,createdAt'], { encoding: 'utf8' })
-  if (list.status !== 0) throw new CliError(`Could not read runs for ${repo}.`, 'gh auth login, then cosmic jobs list', 'gh_runs')
+  if (list.status !== 0) throw new CliError(`Could not read runs for ${repo}.`, 'gh auth login, then ' + CLI_COMMAND + ' jobs list', 'gh_runs')
   const run = JSON.parse(list.stdout || '[]')[0]
-  if (!run) throw new CliError('No successful run yet.', 'cosmic jobs run', 'no_runs')
+  if (!run) throw new CliError('No successful run yet.', CLI_COMMAND + ' jobs run', 'no_runs')
   const dest = join(filesDir(), 'cloud', String(run.databaseId))
   ensureHome()
   mkdirSync(dest, { recursive: true, mode: 0o700 })

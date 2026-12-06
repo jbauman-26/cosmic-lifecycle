@@ -4,6 +4,7 @@ import { appHome, ensureHome } from './paths.js';
 import { readRawConfig } from './config.js';
 import { compareVersions } from './registry.js';
 import { VERSION } from './version.js';
+import { CLI_COMMAND } from './names.js';
 const RELEASES = 'https://api.github.com/repos/jbauman-26/cosmic-lifecycle/releases/latest';
 const DAY = 24 * 60 * 60 * 1000;
 // Asks GitHub for the latest release at most once a day. Sends nothing about you or your store.
@@ -55,4 +56,4 @@ export async function checkForUpdate(opts = {}) {
     }
 }
 // There is no public download link. The steps live in the built-in docs.
-export const UPDATE_HINT = 'update the Starstead AI app, or see cosmic docs quickstart';
+export const UPDATE_HINT = 'update the Starstead AI app, or see ' + CLI_COMMAND + ' docs quickstart';

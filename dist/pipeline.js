@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { CliError } from './errors.js';
+import { CLI_COMMAND } from './names.js';
 // 0.19.0: bring your own pipeline. A person who already loads Stripe or Shopify with Fivetran or Airbyte
 // into their own Postgres points the CLI at those tables. The CLI reads only the columns a total needs
 // (never names, emails or addresses), turns the rows into the same shape the native connectors produce,
@@ -21,9 +22,9 @@ const IDENT = /^[a-z_][a-z0-9_]{0,62}$/;
 const q = (s) => `"${s}"`;
 export function checkSettings(tool, source, schema, urlEnv) {
     if (!PIPELINE_TOOLS.includes(tool))
-        throw new CliError(`Unknown pipeline tool: ${tool}. Use fivetran or airbyte.`, 'cosmic connect pipeline --tool fivetran --source stripe --schema stripe --url-env PIPELINE_DATABASE_URL', 'bad_value');
+        throw new CliError(`Unknown pipeline tool: ${tool}. Use fivetran or airbyte.`, CLI_COMMAND + ' connect pipeline --tool fivetran --source stripe --schema stripe --url-env PIPELINE_DATABASE_URL', 'bad_value');
     if (!PIPELINE_SOURCES.includes(source))
-        throw new CliError(`Pipeline mode reads stripe or shopify so far, not ${source}.`, 'cosmic sources import NAME --csv FILE takes daily totals from any other tool', 'bad_value');
+        throw new CliError(`Pipeline mode reads stripe or shopify so far, not ${source}.`, CLI_COMMAND + ' sources import NAME --csv FILE takes daily totals from any other tool', 'bad_value');
     if (!IDENT.test(schema))
         throw new CliError(`Not a schema name: ${schema}. Use lowercase letters, numbers and underscores.`, 'The schema is the one your loader writes to, such as stripe or shopify.', 'bad_value');
     if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(urlEnv))
@@ -36,9 +37,9 @@ async function columns(query, schema, table) {
 function need(have, cols, where) {
     const missing = cols.filter((c) => !have.has(c));
     if (!have.size)
-        throw new CliError(`No table ${where} in the pipeline database.`, 'Check the schema name your loader writes to: cosmic connect pipeline ... --schema NAME', 'pipeline_table_missing');
+        throw new CliError(`No table ${where} in the pipeline database.`, 'Check the schema name your loader writes to: ' + CLI_COMMAND + ' connect pipeline ... --schema NAME', 'pipeline_table_missing');
     if (missing.length)
-        throw new CliError(`${where} has no ${missing.join(', ')} column. It does not look like a ${where.split('.')[1]} table from this loader.`, 'Check --tool and --schema, or report the shape: cosmic feedback "pipeline columns"', 'pipeline_columns');
+        throw new CliError(`${where} has no ${missing.join(', ')} column. It does not look like a ${where.split('.')[1]} table from this loader.`, 'Check --tool and --schema, or report the shape: ' + CLI_COMMAND + ' feedback "pipeline columns"', 'pipeline_columns');
 }
 const epoch = (v) => {
     if (v === null || v === undefined)

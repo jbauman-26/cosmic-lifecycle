@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { fetchJson, HttpError } from '../http.js'
 import { CliError } from '../errors.js'
+import { CLI_COMMAND } from '../names.js'
 
 export const SHOPIFY_VERSION = '2026-10'
 const VERSION = SHOPIFY_VERSION
@@ -42,7 +43,7 @@ export async function shopifyToken(store: string, clientId: string, clientSecret
     },
     'Shopify token request',
   )
-  if (!body.access_token) throw new CliError('Shopify returned no access token.', 'cosmic connect shopify')
+  if (!body.access_token) throw new CliError('Shopify returned no access token.', CLI_COMMAND + ' connect shopify')
   return body.access_token
 }
 
@@ -61,7 +62,7 @@ const ORDERS_QUERY = (sortKey: 'PROCESSED_AT' | 'UPDATED_AT') => `query($c: Stri
   }
 }`
 
-const SCOPE_NEXT = 'In the Shopify admin open Settings, then Apps and sales channels, then Develop apps, then your app, then Configuration, and add the read_orders scope, plus read_all_orders for orders older than 60 days. Install the app again, then cosmic connect shopify.'
+const SCOPE_NEXT = 'In the Shopify admin open Settings, then Apps and sales channels, then Develop apps, then your app, then Configuration, and add the read_orders scope, plus read_all_orders for orders older than 60 days. Install the app again, then ' + CLI_COMMAND + ' connect shopify.'
 
 export function scopeDenied(text: string) {
   const scope = /`?(read_[a-z_]+)`?/.exec(text)?.[1]
@@ -82,9 +83,9 @@ export function shopifyQueryError(errors: unknown): CliError {
   const denied = list.find((e: any) => e?.extensions?.code === 'ACCESS_DENIED' || /access denied|required access/i.test(String(e?.message ?? '')))
   if (denied) return scopeDenied(String((denied as any).message ?? ''))
   if (list.some((e: any) => e?.extensions?.code === 'THROTTLED')) {
-    return new CliError('Shopify is rate limiting this app.', 'Wait a few minutes, then run cosmic sync again.', 'rate_limited')
+    return new CliError('Shopify is rate limiting this app.', 'Wait a few minutes, then run ' + CLI_COMMAND + ' sync again.', 'rate_limited')
   }
-  return new CliError('Shopify rejected the orders query.', 'cosmic doctor', 'shopify_query')
+  return new CliError('Shopify rejected the orders query.', CLI_COMMAND + ' doctor', 'shopify_query')
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))

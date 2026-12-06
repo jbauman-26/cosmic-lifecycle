@@ -83,10 +83,13 @@ import { assertReference, assertType, isWorkspaceType, readWorkspace, REFERENCE_
 import { pickType } from './commands/init.js'
 import { configPath, ensureHome, workspaceName, workspacesDir } from './paths.js'
 import { existsSync, readdirSync, unlinkSync } from 'node:fs'
+import { CLI_ALIAS, CLI_COMMAND, CLI_STARSTEAD } from './names.js'
 
 // 0.18.0: `cosmic` is the short name; `lifecycle` and `cosmic-lifecycle` keep working. Help shows the name you typed.
 // 0.21.0: help says cosmic, unless the person typed lifecycle.
-const program = new Command(/(^|[\\/])lifecycle$/.test(process.argv[1] ?? '') ? 'lifecycle' : /(^|[\\/])starstead$/.test(process.argv[1] ?? '') ? 'starstead' : 'cosmic')
+// The Starstead rename added a starstead bin. Help shows that name when the path ends with it.
+const invokedBin = (process.argv[1] ?? '').split(/[/\\]/).pop()
+const program = new Command(invokedBin === CLI_ALIAS ? CLI_ALIAS : invokedBin === CLI_STARSTEAD ? CLI_STARSTEAD : CLI_COMMAND)
   .description('Starstead CLI: your marketing data, ready for your AI agent. Connects your ads, analytics, payments, email and CRM tools to a database you own, checks the numbers against your source of truth, and puts a trust line on every one. Works with Claude Code, Cursor and Codex over MCP. For founders, marketers, creators, agencies and stores. Free, no account. Read-only. Nothing sends.')
   .version(VERSION)
   .option('--format <format>', 'text or json', 'text')
@@ -115,13 +118,13 @@ const connectable = (slugs: string[]) => slugs.filter((slug) => {
 // The connect command for a workspace type's first source that can be connected today, its source of truth first.
 const firstConnect = (type: WorkspaceType) => {
   const slug = connectable(TYPES[type].sources)[0]
-  return (slug && ALL_NATIVE.find((s) => s.slug === slug)?.connect) ?? (slug ? `cosmic warehouse show ${slug}` : 'cosmic sources catalog')
+  return (slug && ALL_NATIVE.find((s) => s.slug === slug)?.connect) ?? (slug ? `${CLI_COMMAND} warehouse show ${slug}` : CLI_COMMAND + ' sources catalog')
 }
 // 0.21.2: the demo ends with the step that carries it into setup: set up this type of workspace on a fresh
 // install, or see your own month in one that is already set up.
 const demoNext = (kind: string) => existsSync(configPath())
-  ? ['Next, on your own numbers: cosmic verdict']
-  : ['Now run it on your own numbers:', `  cosmic init --type ${kind}`, EASY_SETUP]
+  ? ['Next, on your own numbers: ' + CLI_COMMAND + ' verdict']
+  : ['Now run it on your own numbers:', `  ${CLI_COMMAND} init --type ${kind}`, EASY_SETUP]
 const format = () => (program.opts().format === 'json' ? 'json' : 'text') as Format
 const run = (fn: (...a: any[]) => Promise<void>) => async (...a: any[]) => {
   try {
@@ -154,7 +157,7 @@ const migrateIfFree = async (db: Db, name: string) => {
     lock()
   }
 }
-const CLOUD_FLAG = 'ask Starstead Cloud instead of this machine. Needs cosmic login'
+const CLOUD_FLAG = 'ask Starstead Cloud instead of this machine. Needs ' + CLI_COMMAND + ' login'
 const clock = (iso?: string | null) => (iso ? iso.slice(0, 16).replace('T', ' ') : 'never')
 
 // Starstead Cloud: sign in in the browser (or with a token for CI), then --cloud on a read command asks Cloud.
@@ -181,12 +184,12 @@ program.command('login').description('(beta) Sign this machine in to Starstead C
     const url = opts.url ? normalizeCloudUrl(opts.url) : cloudUrl().url
     if (opts.tokenEnv) {
       const token = process.env[opts.tokenEnv]
-      if (!token) throw new CliError(`${opts.tokenEnv} is empty.`, `export ${opts.tokenEnv}=..., then run cosmic login again. Never paste the token into a chat.`, 'missing_secret')
+      if (!token) throw new CliError(`${opts.tokenEnv} is empty.`, `export ${opts.tokenEnv}=..., then run ${CLI_COMMAND} login again. Never paste the token into a chat.`, 'missing_secret')
       return finishLogin(url, token)
     }
     if (opts.complete) {
       const p = readJson(deviceFile())
-      if (!p.deviceCode || !p.url) throw new CliError('No sign-in is waiting on this machine.', 'cosmic login', 'not_started')
+      if (!p.deviceCode || !p.url) throw new CliError('No sign-in is waiting on this machine.', CLI_COMMAND + ' login', 'not_started')
       let who: DeviceApproved
       try {
         who = await waitForDeviceLogin(p.url, { deviceCode: p.deviceCode, interval: Number(p.interval) || 5, expiresAt: Number(p.expiresAt) || 0 })
@@ -206,7 +209,7 @@ program.command('login').description('(beta) Sign this machine in to Starstead C
       saveJson(deviceFile(), 'deviceCode', d.deviceCode)
       saveJson(deviceFile(), 'interval', String(d.interval))
       saveJson(deviceFile(), 'expiresAt', String(expiresAt))
-      const next = 'cosmic login --complete'
+      const next = CLI_COMMAND + ' login --complete'
       emit(format(), { loggedIn: false, waiting: true, verificationUri: d.verificationUri, verificationUriComplete: d.verificationUriComplete, userCode: d.userCode, expiresIn: d.expiresIn, next, nextStep: `Open ${d.verificationUri} in a browser, check the code ${d.userCode} matches, and allow it within ${minutes} minutes. Then run: ${next}`, waitlist: WAITLIST_URL }, () => [`Open this address in a browser: ${d.verificationUri}`, `Check the code matches: ${d.userCode}`, `Allow it within ${minutes} minutes, then run: ${next}`, `No account yet? Starstead Cloud is by invitation for now: ${WAITLIST_URL}`].join('\n'))
       return
     }
@@ -231,7 +234,7 @@ const REVOKE_NOTE = (outcome: RevokeOutcome | 'no_address', fromEnv: boolean): s
       return 'The token could not be revoked because no Cloud address was saved, so it may still work. Revoke it in Settings, Mac app access.'
     case 'failed':
       // A saved token is gone after this command, so running logout again could not revoke it.
-      return `The token could not be revoked just now, so it may still work. Revoke it in Settings, Mac app access${fromEnv ? ', or run cosmic logout again' : ''}.`
+      return `The token could not be revoked just now, so it may still work. Revoke it in Settings, Mac app access${fromEnv ? ', or run ' + CLI_COMMAND + ' logout again' : ''}.`
   }
 }
 
@@ -277,7 +280,7 @@ program.command('logout').description('(beta) Sign this machine out of Starstead
 }))
 
 program.command('whoami').description('(beta) Who this machine is signed in to Starstead Cloud as, and at which address. Never shows the token').action(run(async () => {
-  if (!loggedIn()) throw new CliError('Not signed in to Starstead Cloud.', 'cosmic login', 'not_logged_in')
+  if (!loggedIn()) throw new CliError('Not signed in to Starstead Cloud.', CLI_COMMAND + ' login', 'not_logged_in')
   const client = new CloudClient()
   let me: Awaited<ReturnType<CloudClient['me']>>
   try {
@@ -307,8 +310,8 @@ cloud.command('status').description('Whether this machine is logged in to Starst
   const tokenSource = cloudTokenSource()
   // A token with no address the owner chose is not logged in: it would not be sent anywhere.
   if (!loggedIn()) {
-    const note = tokenSource === 'missing' ? null : `A token is saved, but no Cloud address is saved, so it is not used. Run cosmic login again, or set ${CLOUD_URL_ENV}.`
-    emit(format(), { loggedIn: false, url, urlSource, tokenSource, note }, () => [`Not logged in to Starstead Cloud.`, note, `Next: cosmic login`].filter(Boolean).join('\n'))
+    const note = tokenSource === 'missing' ? null : `A token is saved, but no Cloud address is saved, so it is not used. Run ${CLI_COMMAND} login again, or set ${CLOUD_URL_ENV}.`
+    emit(format(), { loggedIn: false, url, urlSource, tokenSource, note }, () => [`Not logged in to Starstead Cloud.`, note, `Next: ${CLI_COMMAND} login`].filter(Boolean).join('\n'))
     return
   }
   try {
@@ -348,7 +351,7 @@ program.command('init').description('Set up the database and say what kind of bu
   emit(format(), r, () => [
     // A new workspace set up with no type and no terminal to ask is a store. Say so, and how to change it.
     ...(isNew && !type
-      ? [`Ready. This workspace is set up as a Shopify store, the default.${db}`, `Not a store? Run cosmic init --type saas (or ${others.join(', ')}).`]
+      ? [`Ready. This workspace is set up as a Shopify store, the default.${db}`, `Not a store? Run ${CLI_COMMAND} init --type saas (or ${others.join(', ')}).`]
       : [`Ready. Workspace: ${t.title}.${db}`]),
     r.reference === 'none' ? `Source of truth: not set. ${t.referenceWhy}` : `Source of truth: ${REFERENCE_NAME[r.reference]}. ${t.referenceWhy}`,
     EASY_SETUP,
@@ -361,7 +364,7 @@ workspaceCmd.command('show').description('Type, source of truth, metric pack and
   const w = readWorkspace()
   const t = TYPES[w.type]
   const out = { name: workspaceName() ?? 'default', type: w.type, title: t.title, reference: w.reference, referenceSet: w.referenceSet, referenceWhy: t.referenceWhy, sources: connectable(t.sources), pack: w.type }
-  emit(format(), out, () => [`Workspace: ${out.name} (${t.title})`, `Source of truth: ${w.reference === 'none' ? 'not set' : REFERENCE_NAME[w.reference]}${w.referenceSet ? ' (set by hand)' : ''}. ${t.referenceWhy}`, `Usual sources: ${connectable(t.sources).join(', ')}`, `Metrics: cosmic metrics list --pack ${w.type}`].join('\n'))
+  emit(format(), out, () => [`Workspace: ${out.name} (${t.title})`, `Source of truth: ${w.reference === 'none' ? 'not set' : REFERENCE_NAME[w.reference]}${w.referenceSet ? ' (set by hand)' : ''}. ${t.referenceWhy}`, `Usual sources: ${connectable(t.sources).join(', ')}`, `Metrics: ${CLI_COMMAND} metrics list --pack ${w.type}`].join('\n'))
 }))
 workspaceCmd.command('list').description('Named workspaces on this machine, such as one per agency client').action(run(async () => {
   const dir = workspacesDir()
@@ -377,7 +380,7 @@ workspaceCmd.command('list').description('Named workspaces on this machine, such
       else process.env.LIFECYCLE_WORKSPACE = prev
     }
   })
-  emit(format(), { current: workspaceName() ?? 'default', workspaces: list }, () => (list.length ? list.map((w) => `${w.name}  ${w.type}, checked against ${REFERENCE_NAME[w.reference]}`).join('\n') : 'No named workspaces. Make one with: cosmic --workspace NAME init --type agency'))
+  emit(format(), { current: workspaceName() ?? 'default', workspaces: list }, () => (list.length ? list.map((w) => `${w.name}  ${w.type}, checked against ${REFERENCE_NAME[w.reference]}`).join('\n') : 'No named workspaces. Make one with: ' + CLI_COMMAND + ' --workspace NAME init --type agency'))
 }))
 
 const connect = program.command('connect').description('Connect a data source')
@@ -405,7 +408,7 @@ connect.command('clickhouse').description('Read-only: a ClickHouse warehouse you
   .option('--password-env <name>', 'environment variable holding that user\'s password')
   .action(write('connect clickhouse', async (opts) => {
   const r = await connectClickhouse(opts)
-  emit(format(), r, () => [`Connected to ClickHouse at ${r.host} as ${r.user}: ${r.tables} tables in ${r.databases.join(', ') || 'no database'}.`, r.trust.line, 'Next: cosmic clickhouse tables', r.keyNote].filter(Boolean).join('\n'))
+  emit(format(), r, () => [`Connected to ClickHouse at ${r.host} as ${r.user}: ${r.tables} tables in ${r.databases.join(', ') || 'no database'}.`, r.trust.line, 'Next: ' + CLI_COMMAND + ' clickhouse tables', r.keyNote].filter(Boolean).join('\n'))
 }))
 
 // 0.19.0: bring your own pipeline. Stripe or Shopify tables a Fivetran or Airbyte load keeps in the person's own Postgres.
@@ -420,7 +423,7 @@ connect.command('pipeline').description('Read tables your own Fivetran or Airbyt
     checkSchemaSettings(opts.tool, opts.schema, opts.urlEnv)
     const tool = opts.tool as PipelineTool
     const config = readConfig()
-    if (Object.values(config.pipeline?.sources ?? {}).some((x) => x.schema === opts.schema)) throw new CliError(`The ${opts.schema} schema is already connected with full checks.`, `cosmic disconnect ${Object.entries(config.pipeline!.sources).find(([, x]) => x.schema === opts.schema)![0]} first, to read it in place instead`, 'already_connected')
+    if (Object.values(config.pipeline?.sources ?? {}).some((x) => x.schema === opts.schema)) throw new CliError(`The ${opts.schema} schema is already connected with full checks.`, `${CLI_COMMAND} disconnect ${Object.entries(config.pipeline!.sources).find(([, x]) => x.schema === opts.schema)![0]} first, to read it in place instead`, 'already_connected')
     const conn = pipelineConn(opts.urlEnv)
     let tables, fresh
     try {
@@ -439,15 +442,15 @@ connect.command('pipeline').description('Read tables your own Fivetran or Airbyt
       `Connected ${tables.length} ${tool === 'fivetran' ? 'Fivetran' : 'Airbyte'} table${tables.length === 1 ? '' : 's'} in ${opts.schema}, read in place: ${tables.map((t) => t.table).join(', ')}.`,
       leftOut ? `${leftOut} personal column${leftOut === 1 ? ' is' : 's are'} left out and refused in queries.` : '',
       trust.line,
-      `The database URL stays in ${opts.urlEnv}; set it wherever cosmic runs.`,
-      `Next: cosmic schema ${opts.schema}, then cosmic query "SELECT ... FROM ${opts.schema}.${tables[0]!.table}"`,
+      `The database URL stays in ${opts.urlEnv}; set it wherever ${CLI_COMMAND} runs.`,
+      `Next: ${CLI_COMMAND} schema ${opts.schema}, then ${CLI_COMMAND} query "SELECT ... FROM ${opts.schema}.${tables[0]!.table}"`,
     ].filter(Boolean).join('\n'))
     return
   }
   checkSettings(opts.tool, opts.source, opts.schema, opts.urlEnv)
   const source = opts.source as PipelineSource, tool = opts.tool as PipelineTool
   const config = readConfig()
-  if (config[source]) throw new CliError(`${source === 'stripe' ? 'Stripe' : 'Shopify'} is already connected directly. One source, one path.`, `cosmic disconnect ${source}, then connect the pipeline`, 'already_connected')
+  if (config[source]) throw new CliError(`${source === 'stripe' ? 'Stripe' : 'Shopify'} is already connected directly. One source, one path.`, `${CLI_COMMAND} disconnect ${source}, then connect the pipeline`, 'already_connected')
   const conn = pipelineQuery(opts.urlEnv)
   let rows = 0, loaded: string | null = null, refunds = true
   try {
@@ -463,19 +466,19 @@ connect.command('pipeline').description('Read tables your own Fivetran or Airbyt
   emit(format(), r, () => [
     `Connected ${source === 'stripe' ? 'Stripe' : 'Shopify'} through ${tool === 'fivetran' ? 'Fivetran' : 'Airbyte'} tables in ${opts.schema}: ${rows} ${source === 'stripe' ? 'charges' : 'orders'} found${loaded ? `, last loaded ${loaded.slice(0, 16).replace('T', ' ')} UTC` : ''}.`,
     source === 'shopify' && !refunds ? 'This loader keeps the order total at the time of the order, so refunds are not subtracted.' : '',
-    `The database URL stays in ${opts.urlEnv}; set it wherever cosmic sync runs.`,
-    'Next: cosmic sync',
+    `The database URL stays in ${opts.urlEnv}; set it wherever ${CLI_COMMAND} sync runs.`,
+    'Next: ' + CLI_COMMAND + ' sync',
   ].filter(Boolean).join('\n'))
 }))
 
 connect.command('meta').description('Read-only: daily spend and results by campaign. No audiences, people or creative.').option('--account <id>', 'ad account id from Ads Manager').option('--token-env <name>', 'environment variable holding a system user token with ads_read').action(write('connect meta', async (opts) => {
   const r = await connectMeta(opts)
-  emit(format(), r, () => `Connected to Meta ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).${keyNote(r)}\nNext: cosmic sync`)
+  emit(format(), r, () => `Connected to Meta ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).${keyNote(r)}\nNext: ${CLI_COMMAND} sync`)
 }))
 
 connect.command('hubspot').description('Read-only: daily deals, pipeline and new contacts as counts. No contact, company or deal record').option('--token-env <name>', 'environment variable holding a private app token with crm.objects.deals.read and crm.objects.contacts.read').action(write('connect hubspot', async (opts) => {
   const r = await connectHubspot(opts)
-  emit(format(), r, () => `Connected to HubSpot${r.portal ? ` portal ${r.portal}` : ''} (deals without a currency count as ${r.currency}).${keyNote(r)}\nNext: cosmic sync`)
+  emit(format(), r, () => `Connected to HubSpot${r.portal ? ` portal ${r.portal}` : ''} (deals without a currency count as ${r.currency}).${keyNote(r)}\nNext: ${CLI_COMMAND} sync`)
 }))
 connect.command('google-ads').description('Read-only: daily cost and results by campaign and ad group. No audiences, keywords, people or creative.')
   .option('--customer <id>', 'Google Ads customer id, such as 123-456-7890')
@@ -485,7 +488,7 @@ connect.command('google-ads').description('Read-only: daily cost and results by 
   .option('--refresh-token-env <name>', 'environment variable holding a refresh token with the adwords scope')
   .action(write('connect google-ads', async (opts) => {
     const r = await connectGoogleAds(opts)
-    emit(format(), r, () => `Connected to Google Ads account ${r.name || r.customer} (${r.currency}, ${r.timezone})${r.testAccount ? ', a test account' : ''}.${keyNote(r)}\nNext: cosmic sync`)
+    emit(format(), r, () => `Connected to Google Ads account ${r.name || r.customer} (${r.currency}, ${r.timezone})${r.testAccount ? ', a test account' : ''}.${keyNote(r)}\nNext: ${CLI_COMMAND} sync`)
   }))
 connect.command('google-merchant-center').description('Read-only: daily clicks and impressions for free listings and Shopping ads, and product counts by status. No product ids, titles or prices.')
   .option('--account <id>', 'Merchant Center account id, the number at the top of Merchant Center')
@@ -494,7 +497,7 @@ connect.command('google-merchant-center').description('Read-only: daily clicks a
   .option('--refresh-token-env <name>', 'environment variable holding a refresh token with the content scope')
   .action(write('connect google-merchant-center', async (opts) => {
     const r = await connectMerchantCenter(opts)
-    emit(format(), r, () => `Connected to Merchant Center account ${r.name || r.account}.${keyNote(r)}\nNext: cosmic sync`)
+    emit(format(), r, () => `Connected to Merchant Center account ${r.name || r.account}.${keyNote(r)}\nNext: ${CLI_COMMAND} sync`)
   }))
 connect.command('microsoft-ads').description('Read-only: daily spend and results by campaign from Microsoft Advertising. No audiences, keywords, people or creative.')
   .option('--account <id>', 'account id, the aid= number in the Microsoft Advertising address bar (not the account number)')
@@ -505,7 +508,7 @@ connect.command('microsoft-ads').description('Read-only: daily spend and results
   .option('--developer-token-env <name>', 'environment variable holding the Microsoft Advertising developer token')
   .action(write('connect microsoft-ads', async (opts) => {
     const r = await connectMicrosoftAds(opts)
-    emit(format(), r, () => `Connected to Microsoft Advertising account ${r.name || r.account} (${r.currency}, ${r.timezone}).${keyNote(r)}\nNext: cosmic sync`)
+    emit(format(), r, () => `Connected to Microsoft Advertising account ${r.name || r.account} (${r.currency}, ${r.timezone}).${keyNote(r)}\nNext: ${CLI_COMMAND} sync`)
   }))
 connect.command('linkedin-ads').description('Read-only: daily spend and results by campaign from LinkedIn Campaign Manager. No audiences, creatives or member data.')
   .option('--account <id>', 'ad account id, the number after accounts/ in the Campaign Manager address bar')
@@ -514,7 +517,7 @@ connect.command('linkedin-ads').description('Read-only: daily spend and results 
   .option('--refresh-token-env <name>', 'environment variable holding a refresh token with r_ads and r_ads_reporting')
   .action(write('connect linkedin-ads', async (opts) => {
     const r = await connectLinkedinAds(opts)
-    emit(format(), r, () => `Connected to LinkedIn ad account ${r.name || r.account} (${r.currency}, days in UTC)${r.test ? ', a test account that LinkedIn reports no numbers for' : ''}.${keyNote(r)}\nNext: cosmic sync`)
+    emit(format(), r, () => `Connected to LinkedIn ad account ${r.name || r.account} (${r.currency}, days in UTC)${r.test ? ', a test account that LinkedIn reports no numbers for' : ''}.${keyNote(r)}\nNext: ${CLI_COMMAND} sync`)
   }))
 connect.command('reddit-ads').description('Read-only: daily spend and results by campaign. No audiences, communities, keywords, people or creative.')
   .option('--account <id>', 'Reddit ad account id, such as a2_abc123, from Accounts in Ads Manager')
@@ -523,7 +526,7 @@ connect.command('reddit-ads').description('Read-only: daily spend and results by
   .option('--refresh-token-env <name>', 'environment variable holding a refresh token with the adsread scope')
   .action(write('connect reddit-ads', async (opts) => {
     const r = await connectRedditAds(opts)
-    emit(format(), r, () => `Connected to Reddit ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).${keyNote(r)}\nNext: cosmic sync`)
+    emit(format(), r, () => `Connected to Reddit ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).${keyNote(r)}\nNext: ${CLI_COMMAND} sync`)
   }))
 connect.command('snapchat-ads').description('Read-only: daily spend and results by campaign. No audiences, creatives, people or pixel events.')
   .option('--account <id>', 'Snapchat ad account id from Ads Manager')
@@ -532,7 +535,7 @@ connect.command('snapchat-ads').description('Read-only: daily spend and results 
   .option('--refresh-token-env <name>', 'environment variable holding a refresh token with the snapchat-marketing-api scope')
   .action(write('connect snapchat-ads', async (opts) => {
     const r = await connectSnapchatAds(opts)
-    emit(format(), r, () => `Connected to Snapchat ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).${keyNote(r)}\nNext: cosmic sync`)
+    emit(format(), r, () => `Connected to Snapchat ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).${keyNote(r)}\nNext: ${CLI_COMMAND} sync`)
   }))
 connect.command('tiktok-ads').description('Read-only: daily spend and results by campaign. No audiences, creatives or people.')
   .option('--account <id>', 'TikTok advertiser id, the number under the account name in TikTok Ads Manager')
@@ -540,7 +543,7 @@ connect.command('tiktok-ads').description('Read-only: daily spend and results by
   .option('--token-env <name>', 'environment variable holding the long-term advertiser access token')
   .action(write('connect tiktok-ads', async (opts) => {
     const r = await connectTiktokAds(opts)
-    emit(format(), r, () => `Connected to TikTok ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).${keyNote(r)}\nNext: cosmic sync`)
+    emit(format(), r, () => `Connected to TikTok ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).${keyNote(r)}\nNext: ${CLI_COMMAND} sync`)
   }))
 connect.command('pinterest-ads').description('Read-only: daily spend and results by campaign. No audiences, pins, creatives or people.')
   .option('--account <id>', 'Pinterest ad account id, the number in the Ads Manager address')
@@ -549,7 +552,7 @@ connect.command('pinterest-ads').description('Read-only: daily spend and results
   .option('--refresh-token-env <name>', 'environment variable holding a refresh token with the ads:read scope')
   .action(write('connect pinterest-ads', async (opts) => {
     const r = await connectPinterestAds(opts)
-    emit(format(), r, () => `Connected to Pinterest ad account ${r.name || r.account} (${r.currency}${r.timezone ? `, ${r.timezone}` : ''}).${keyNote(r)}\nNext: cosmic sync`)
+    emit(format(), r, () => `Connected to Pinterest ad account ${r.name || r.account} (${r.currency}${r.timezone ? `, ${r.timezone}` : ''}).${keyNote(r)}\nNext: ${CLI_COMMAND} sync`)
   }))
 
 const collectList = (v: string, prev: string[] = []) => [...prev, v]
@@ -569,12 +572,12 @@ export function storeKeyer(): Keyer | null {
 program.command('sync').description('Pull fresh totals from connected sources, then reconcile')
   .option('--since <date>', 'start of the Klaviyo report window')
   .option('--only <source>', `sync only this built-in source: ${NATIVE.join(', ')} (repeatable, or a comma list)`, collectList)
-  .option('--cloud', 'start the sync on Starstead Cloud instead of on this machine. It returns at once. Needs cosmic login')
+  .option('--cloud', 'start the sync on Starstead Cloud instead of on this machine. It returns at once. Needs ' + CLI_COMMAND + ' login')
   .option('--export-wait <seconds>', 'for a large Shopify store, seconds to wait for its bulk export before leaving it for the next sync')
   .option('--full', 'for Shopify, read the whole order history now instead of only the orders changed since the last sync')
   .action(run(async (opts) => {
   if (opts.exportWait !== undefined && !(Number.isInteger(Number(opts.exportWait)) && Number(opts.exportWait) >= 0 && Number(opts.exportWait) <= 3600)) {
-    throw new CliError('Use a whole number of seconds from 0 to 3600.', 'cosmic sync --only shopify --export-wait 120', 'bad_value')
+    throw new CliError('Use a whole number of seconds from 0 to 3600.', CLI_COMMAND + ' sync --only shopify --export-wait 120', 'bad_value')
   }
   if (opts.cloud) {
     const client = new CloudClient()
@@ -582,7 +585,7 @@ program.command('sync').description('Pull fresh totals from connected sources, t
     let r: { started: string[]; already_running: string[] }
     if (only) {
       const wanted = (await client.store()).connections.filter((c) => only.includes(c.source_id as (typeof only)[number]))
-      if (!wanted.length) throw new CliError(`Not connected on Starstead Cloud: ${only.join(', ')}.`, 'cosmic sources list --cloud', 'not_connected')
+      if (!wanted.length) throw new CliError(`Not connected on Starstead Cloud: ${only.join(', ')}.`, CLI_COMMAND + ' sources list --cloud', 'not_connected')
       r = { started: [], already_running: [] }
       for (const c of wanted) {
         const one = await client.sync(c.id)
@@ -592,7 +595,7 @@ program.command('sync').description('Pull fresh totals from connected sources, t
     } else {
       r = await client.sync()
     }
-    emit(format(), { cloud: true, started: r.started, alreadyRunning: r.already_running }, () => [`Starstead Cloud started ${r.started.length} sync${r.started.length === 1 ? '' : 's'}${r.already_running.length ? `. ${r.already_running.length} already running` : ''}.`, 'It runs on Cloud and finishes on its own. Check it with: cosmic logs --cloud'].join('\n'))
+    emit(format(), { cloud: true, started: r.started, alreadyRunning: r.already_running }, () => [`Starstead Cloud started ${r.started.length} sync${r.started.length === 1 ? '' : 's'}${r.already_running.length ? `. ${r.already_running.length} already running` : ''}.`, 'It runs on Cloud and finishes on its own. Check it with: ' + CLI_COMMAND + ' logs --cloud'].join('\n'))
     return
   }
   await withWriteLock('sync', async () => {
@@ -639,7 +642,7 @@ program.command('sync').description('Pull fresh totals from connected sources, t
     'tiktok-ads': Boolean(config['tiktok-ads'] && tiktokToken),
     'pinterest-ads': Boolean(config['pinterest-ads'] && pinsSecret && pinsRefresh),
   })
-  if (!chosen.length && (only || !pipelineSchemas(config).length)) throw new CliError('No sources connected.', readWorkspace().type === 'shopify' ? 'cosmic connect klaviyo --key-env NAME' : `cosmic connect ${TYPES[readWorkspace().type].sources[0]}`, 'not_connected')
+  if (!chosen.length && (only || !pipelineSchemas(config).length)) throw new CliError('No sources connected.', readWorkspace().type === 'shopify' ? CLI_COMMAND + ' connect klaviyo --key-env NAME' : `${CLI_COMMAND} connect ${TYPES[readWorkspace().type].sources[0]}`, 'not_connected')
   const db = await openDb()
   try {
     await migrate(db)
@@ -789,7 +792,7 @@ program.command('sync').description('Pull fresh totals from connected sources, t
       ...results.map((r) => `${r.source}: ${r.status}, ${r.rows} rows${r.detail ? `. ${r.detail}` : ''}${r.code ? ` (${r.code})` : ''}`),
       ...pipeline.map((p) => `${p.schema} (pipeline tables): ${p.line}`),
       // Pipeline tables read in place are never reconciled, so a sync of only those says nothing about reconcile.
-      ...(results.length ? [failed.length ? `Reconcile: ${failed.length} failed. Run cosmic reconcile for details.` : check.passed ? 'Reconcile: passed.' : 'Reconcile: nothing checked yet.'] : []),
+      ...(results.length ? [failed.length ? `Reconcile: ${failed.length} failed. Run ${CLI_COMMAND} reconcile for details.` : check.passed ? 'Reconcile: passed.' : 'Reconcile: nothing checked yet.'] : []),
     ].join('\n'))
     // A pipeline schema whose database could not be read fails the sync too, so a scheduled job sees it.
     if (results.some((r) => r.status === 'failed') || pipeline.some((p) => p.status === 'failed')) process.exitCode = 1
@@ -806,7 +809,7 @@ program.command('disconnect').argument('<source>', `${NATIVE.join(', ')}, a ware
     // 0.21.0: a pipeline schema read in place. Nothing was copied, so there is no data to delete.
     const schema = source.startsWith('pipeline:') ? source.slice('pipeline:'.length) : null
     if (schema !== null) {
-      if (!removePipelineSchema(schema)) throw new CliError(`No pipeline schema ${schema} is connected.`, 'cosmic schema lists the connected pipeline schemas', 'not_connected')
+      if (!removePipelineSchema(schema)) throw new CliError(`No pipeline schema ${schema} is connected.`, CLI_COMMAND + ' schema lists the connected pipeline schemas', 'not_connected')
       emit(format(), { source, removed: true }, () => `Disconnected the ${schema} pipeline schema. Nothing was copied from it, so nothing else to delete.`)
       return
     }
@@ -814,12 +817,12 @@ program.command('disconnect').argument('<source>', `${NATIVE.join(', ')}, a ware
     if (source === 'clickhouse') {
       const configRemoved = removeConfigSection('clickhouse')
       const key = deleteSecret('clickhouse-password')
-      if (!configRemoved && !key.removed) throw new CliError('ClickHouse is not connected.', 'cosmic connect clickhouse --url https://HOST:8443 --user NAME --password-env NAME', 'not_connected')
+      if (!configRemoved && !key.removed) throw new CliError('ClickHouse is not connected.', CLI_COMMAND + ' connect clickhouse --url https://HOST:8443 --user NAME --password-env NAME', 'not_connected')
       emit(format(), { source, removed: true, configRemoved, keyRemoved: key.removed }, () => 'Disconnected ClickHouse. Nothing was copied from it, so nothing else to delete.')
       return
     }
     if (!isNative(source)) {
-      if (opts.deleteData) throw new CliError('--delete-data works for built-in sources only.', `cosmic warehouse disconnect ${source}, then drop its schema yourself`, 'bad_value')
+      if (opts.deleteData) throw new CliError('--delete-data works for built-in sources only.', `${CLI_COMMAND} warehouse disconnect ${source}, then drop its schema yourself`, 'bad_value')
       const r = disconnectSource(source)
       emit(format(), { source, ...r }, () => `Disconnected ${source}. ${r.keysRemoved} key(s) removed. ${r.note}`)
       return
@@ -850,8 +853,8 @@ function reconcileText(checks: { name: string; status: 'pass' | 'warn' | 'fail' 
       'Nothing to check yet: no source has synced.',
       'Next: connect a source, then sync:',
       `  ${firstConnect(ws.type)}`,
-      '  cosmic sync',
-      ...(ws.reference === 'none' ? ['No source of truth is set for this workspace yet: cosmic config set workspace.reference stripe (or hubspot, shopify, ga4).'] : []),
+      '  ' + CLI_COMMAND + ' sync',
+      ...(ws.reference === 'none' ? ['No source of truth is set for this workspace yet: ' + CLI_COMMAND + ' config set workspace.reference stripe (or hubspot, shopify, ga4).'] : []),
     ].join('\n')
   }
   const waiting = checks.filter((c) => c.status === 'skipped' && c.name !== 'reference' && NOT_CONNECTED.test(c.detail))
@@ -907,8 +910,8 @@ program.command('schema').argument('[table]').description('List tables and colum
   if (opts.cloud) {
     const all = await new CloudClient().schema()
     const schemas = table ? all.schemas.map((s) => ({ ...s, tables: s.tables.filter((t) => t.name === table || `${s.name}.${t.name}` === table) })).filter((s) => s.tables.length) : all.schemas
-    if (table && !schemas.length) throw new CliError(`Starstead Cloud has no table ${table}.`, 'cosmic schema --cloud', 'unknown_table')
-    emit(format(), { cloud: true, schemas }, () => schemas.flatMap((s) => s.tables.map((t) => `${s.name}.${t.name}${typeof t.rows === 'number' ? ` (${t.rows} rows)` : ''}\n${t.columns.map((c) => `  ${c.name} ${c.type}${c.personal ? ' (personal)' : ''}`).join('\n')}`)).join('\n\n') || 'Starstead Cloud holds no tables yet. Start a sync: cosmic sync --cloud')
+    if (table && !schemas.length) throw new CliError(`Starstead Cloud has no table ${table}.`, CLI_COMMAND + ' schema --cloud', 'unknown_table')
+    emit(format(), { cloud: true, schemas }, () => schemas.flatMap((s) => s.tables.map((t) => `${s.name}.${t.name}${typeof t.rows === 'number' ? ` (${t.rows} rows)` : ''}\n${t.columns.map((c) => `  ${c.name} ${c.type}${c.personal ? ' (personal)' : ''}`).join('\n')}`)).join('\n\n') || 'Starstead Cloud holds no tables yet. Start a sync: ' + CLI_COMMAND + ' sync --cloud')
     return
   }
   const piped = pipelineSchemas()
@@ -917,7 +920,7 @@ program.command('schema').argument('[table]').description('List tables and colum
     const conn = pipelineConn(pipeOne.urlEnv)
     try {
       const info = (await pipelineSchemaInfo(conn, pipeOne.tool, pipeOne.schema)).filter((t) => table === pipeOne.schema || t.table === table)
-      if (!info.length) throw new CliError(`Unknown table ${table}.`, `cosmic schema ${pipeOne.schema}`, 'unknown_table')
+      if (!info.length) throw new CliError(`Unknown table ${table}.`, `${CLI_COMMAND} schema ${pipeOne.schema}`, 'unknown_table')
       emit(format(), { pipeline: { schema: pipeOne.schema, tool: pipeOne.tool, checks: 'freshness only' }, tables: info }, () => info.map((t) => `${t.table} (${pipeOne.tool === 'fivetran' ? 'Fivetran' : 'Airbyte'}, freshness checked only)\n${t.columns.map((c) => `  ${c}`).join('\n')}${t.leftOut ? `\n  (${t.leftOut} personal column${t.leftOut === 1 ? '' : 's'} left out)` : ''}`).join('\n\n'))
     } finally {
       await conn.close().catch(() => undefined)
@@ -928,7 +931,7 @@ program.command('schema').argument('[table]').description('List tables and colum
   try {
     const known = [...PUBLIC_TABLES, ...(await customTables(db))]
     const names = table ? [table] : known
-    if (table && !known.includes(table)) throw new CliError(`Unknown table ${table}.`, piped.length ? `cosmic schema, or cosmic schema ${piped[0]!.schema}` : 'cosmic schema')
+    if (table && !known.includes(table)) throw new CliError(`Unknown table ${table}.`, piped.length ? `${CLI_COMMAND} schema, or ${CLI_COMMAND} schema ${piped[0]!.schema}` : CLI_COMMAND + ' schema')
     const out: Record<string, { column: string; type: string; personal: boolean; freeText: boolean }[]> = {}
     for (const n of names) {
       const rows = await db.query(`SELECT column_name, data_type FROM information_schema.columns WHERE table_name = $1 ORDER BY ordinal_position`, [n])
@@ -941,7 +944,7 @@ program.command('schema').argument('[table]').description('List tables and colum
     const pipeline = table ? [] : piped.map((p) => ({ schema: p.schema, tool: p.tool, tables: p.tables.map((t) => `${p.schema}.${t}`), checks: 'freshness only' }))
     emit(format(), pipeline.length ? { ...out, pipeline } : out, () => [
       Object.entries(out).map(([t, cols]) => `${t}\n${cols.map((c) => `  ${c.column} ${c.type}${c.personal ? ' (personal)' : ''}`).join('\n')}`).join('\n\n'),
-      ...pipeline.map((p) => `${p.schema} (${p.tool === 'fivetran' ? 'Fivetran' : 'Airbyte'} tables read in place, freshness checked only): ${p.tables.join(', ')}. Columns: cosmic schema ${p.schema}`),
+      ...pipeline.map((p) => `${p.schema} (${p.tool === 'fivetran' ? 'Fivetran' : 'Airbyte'} tables read in place, freshness checked only): ${p.tables.join(', ')}. Columns: ${CLI_COMMAND} schema ${p.schema}`),
     ].join('\n\n'))
   } finally {
     await db.close()
@@ -1040,7 +1043,7 @@ metrics.command('save').argument('<name>').description('Save a SELECT as a named
     try {
       await migrate(db)
       const r = await saveMetric(db, name, opts)
-      emit(format(), r, () => [`${r.replaced ? 'Replaced' : 'Saved'} ${r.name} (${r.unit}). It shows in cosmic metrics list as saved by the owner.`, ...r.notes.slice(1), `Run it: cosmic metrics run ${r.name}`].join('\n'))
+      emit(format(), r, () => [`${r.replaced ? 'Replaced' : 'Saved'} ${r.name} (${r.unit}). It shows in ${CLI_COMMAND} metrics list as saved by the owner.`, ...r.notes.slice(1), `Run it: ${CLI_COMMAND} metrics run ${r.name}`].join('\n'))
     } finally {
       await db.close()
     }
@@ -1081,7 +1084,7 @@ metrics.command('run').argument('<names...>').option('--days <n>', 'window in da
   if (opts.cloud) {
     const client = new CloudClient()
     const days = opts.days === undefined ? undefined : Number(opts.days)
-    if (days !== undefined && (!Number.isInteger(days) || days < 1 || days > 730)) throw new CliError('Use a whole number of days from 1 to 730.', `cosmic metrics run ${names[0]} --days 30 --cloud`, 'bad_value')
+    if (days !== undefined && (!Number.isInteger(days) || days < 1 || days > 730)) throw new CliError('Use a whole number of days from 1 to 730.', `${CLI_COMMAND} metrics run ${names[0]} --days 30 --cloud`, 'bad_value')
     const results: Record<string, any>[] = []
     for (const n of names) results.push(await client.metric(n, days))
     const trust = results[0]!.trust ?? null
@@ -1116,7 +1119,7 @@ metrics.command('candidates').description('Custom queries run more than once: ca
   try {
     await migrateIfFree(db, 'metrics candidates')
     const c = await metricCandidates(db, Number(opts.minRuns))
-    emit(format(), c, () => (c.length ? [...c.map((x) => `${x.runs} runs  ${x.sql}`), '', 'To ask for one as a verified metric: cosmic feedback "metric request: ..."'].join('\n') : 'No repeated custom queries yet.'))
+    emit(format(), c, () => (c.length ? [...c.map((x) => `${x.runs} runs  ${x.sql}`), '', 'To ask for one as a verified metric: ' + CLI_COMMAND + ' feedback "metric request: ..."'].join('\n') : 'No repeated custom queries yet.'))
   } finally {
     await db.close()
   }
@@ -1131,23 +1134,23 @@ costs.command('show').description('The cost inputs in costs.json, and how much o
     await migrateIfFree(db, 'costs show')
     const cov = (await db.query(`SELECT count(*)::int AS days, coalesce(sum(lines), 0)::int AS lines, coalesce(sum(lines_with_cost), 0)::int AS costed, max(source_synced_at) AS at FROM fact_cogs_daily`))[0] ?? {}
     const out = { file: costsPath(), costs: c, shopifyCosts: { days: Number(cov.days ?? 0), lines: Number(cov.lines ?? 0), linesWithCost: Number(cov.costed ?? 0), syncedAt: cov.at ? new Date(String(cov.at)).toISOString() : null } }
-    emit(format(), out, () => [c ? JSON.stringify(c, null, 2) : 'No costs set. Start with: cosmic costs set currency USD', out.shopifyCosts.days ? `Shopify product costs: ${out.shopifyCosts.linesWithCost} of ${out.shopifyCosts.lines} line items, synced ${clock(out.shopifyCosts.syncedAt)}` : 'Shopify product costs: not synced. cosmic costs sync'].join('\n'))
+    emit(format(), out, () => [c ? JSON.stringify(c, null, 2) : 'No costs set. Start with: ' + CLI_COMMAND + ' costs set currency USD', out.shopifyCosts.days ? `Shopify product costs: ${out.shopifyCosts.linesWithCost} of ${out.shopifyCosts.lines} line items, synced ${clock(out.shopifyCosts.syncedAt)}` : 'Shopify product costs: not synced. ' + CLI_COMMAND + ' costs sync'].join('\n'))
   } finally {
     await db.close()
   }
 }))
 costs.command('set').argument('<key>', COST_KEYS.join(', ')).argument('<value>', 'such as USD, shopify, percent:35, per_order:6.50, none, 2.9, meta').description('Set one cost input in costs.json, the same file the Starstead AI app writes').action(run(async (key: string, value: string) => {
   const c = setCost(key, value)
-  emit(format(), c, () => `Saved ${key}. cosmic costs show prints them all.`)
+  emit(format(), c, () => `Saved ${key}. ${CLI_COMMAND} costs show prints them all.`)
 }))
 costs.command('products').argument('<csv>', 'a CSV of sku,unit_cost').option('--fallback <percent>', 'cost of goods for SKUs not in the file, as a percent of their revenue').description('Use your own cost per product instead of Shopify\'s').action(run(async (file: string, opts) => {
   const c = setProductCosts(readFileSync(file, 'utf8'), opts.fallback)
-  emit(format(), c, () => `Saved ${c.cogs.mode === 'per_product' ? c.cogs.items.length : 0} product costs. Run cosmic costs sync so sales by SKU are read.`)
+  emit(format(), c, () => `Saved ${c.cogs.mode === 'per_product' ? c.cogs.items.length : 0} product costs. Run ${CLI_COMMAND} costs sync so sales by SKU are read.`)
 }))
-costs.command('sync').description('Read each line item\'s unit cost from Shopify. Needs read_inventory and read_products on the app. After the first one, cosmic sync does it too').action(write('costs sync', async () => {
+costs.command('sync').description('Read each line item\'s unit cost from Shopify. Needs read_inventory and read_products on the app. After the first one, ' + CLI_COMMAND + ' sync does it too').action(write('costs sync', async () => {
   const config = readConfig()
   const secret = getSecret('shopify-client-secret')
-  if (!config.shopify || !secret) throw new CliError('Shopify is not connected.', 'cosmic connect shopify', 'not_connected')
+  if (!config.shopify || !secret) throw new CliError('Shopify is not connected.', CLI_COMMAND + ' connect shopify', 'not_connected')
   const db = await openDb()
   try {
     await migrate(db)
@@ -1155,7 +1158,7 @@ costs.command('sync').description('Read each line item\'s unit cost from Shopify
     const { orders, currency } = await fetchCostOrders(config.shopify.store, token)
     const r = await writeCosts(db, orders, currency ?? 'USD')
     writeConfig({ ...readConfig(), costs: { shopify: true } } as never)
-    emit(format(), { ...r, currency }, () => [`Read unit costs for ${r.linesWithCost} of ${r.lines} line items over ${r.days} days (${currency ?? 'currency unknown'}).`, r.truncatedOrders ? `${r.truncatedOrders} orders have more than 100 line items; lines past the first 100 are not counted.` : '', r.coveragePct !== null && r.coveragePct < 100 ? 'Lines with no unit cost use cogs_percent: cosmic costs set cogs_percent 35' : '', 'Next: cosmic metrics run contribution_margin'].filter(Boolean).join('\n'))
+    emit(format(), { ...r, currency }, () => [`Read unit costs for ${r.linesWithCost} of ${r.lines} line items over ${r.days} days (${currency ?? 'currency unknown'}).`, r.truncatedOrders ? `${r.truncatedOrders} orders have more than 100 line items; lines past the first 100 are not counted.` : '', r.coveragePct !== null && r.coveragePct < 100 ? 'Lines with no unit cost use cogs_percent: ' + CLI_COMMAND + ' costs set cogs_percent 35' : '', 'Next: ' + CLI_COMMAND + ' metrics run contribution_margin'].filter(Boolean).join('\n'))
   } finally {
     await db.close()
   }
@@ -1185,13 +1188,13 @@ sources
         ...whText,
         '',
         READINESS_LEGEND,
-        `Details for one: cosmic warehouse show SLUG. ${CUSTOM_SOURCE_NOTE}`,
+        `Details for one: ${CLI_COMMAND} warehouse show SLUG. ${CUSTOM_SOURCE_NOTE}`,
       ].join('\n')
     })
   }))
-sources.command('list', { isDefault: true }).description('Which sources are connected, and when each last synced. The default for cosmic sources').argument('[unknown]').option('--cloud', CLOUD_FLAG).action(run(async (unknown: string | undefined, opts) => {
+sources.command('list', { isDefault: true }).description('Which sources are connected, and when each last synced. The default for ' + CLI_COMMAND + ' sources').argument('[unknown]').option('--cloud', CLOUD_FLAG).action(run(async (unknown: string | undefined, opts) => {
   // As the default subcommand, list also receives a mistyped subcommand: name it, and the real ones.
-  if (unknown) throw new CliError(`Unknown sources command: ${unknown}.`, 'Use cosmic sources catalog, cosmic sources list or cosmic sources import NAME --csv FILE', 'bad_value')
+  if (unknown) throw new CliError(`Unknown sources command: ${unknown}.`, 'Use ' + CLI_COMMAND + ' sources catalog, ' + CLI_COMMAND + ' sources list or ' + CLI_COMMAND + ' sources import NAME --csv FILE', 'bad_value')
   if (opts.cloud) {
     const r = (await new CloudClient().store()).connections.map((c) => ({ slug: c.source_id, name: c.source_name ?? c.source_id, connected: true, lastSync: c.last_success_at ?? null, lastStatus: c.status ?? null, statusCode: c.status_code ?? null, freshness: c.freshness ?? null, nextSync: c.next_sync_at ?? null, next: null }))
     emit(format(), r, () => r.map((s) => `connected     ${s.name}, last good sync ${clock(s.lastSync)} (${s.lastStatus ?? 'unknown'}${s.statusCode ? `, ${s.statusCode}` : ''})`).join('\n') || 'No sources are connected on Starstead Cloud yet.')
@@ -1239,9 +1242,9 @@ program.command('audit').description('Find what to fix').command('flows').option
 
 const segments = program.command('segments').description('Propose and create Klaviyo segments. Never sends.')
 segments.command('propose').argument('<kind>', 'winback').option('--out <file>', 'plan file', 'winback-plan.json').option('--days <n>', 'override lapsed days').action(run(async (kind: string, opts) => {
-  if (kind !== 'winback') throw new CliError(`No segment type ${kind}.`, 'cosmic segments propose winback')
+  if (kind !== 'winback') throw new CliError(`No segment type ${kind}.`, CLI_COMMAND + ' segments propose winback')
   const key = getSecret('klaviyo-read-key')
-  if (!key) throw new CliError('Klaviyo is not connected.', 'cosmic connect klaviyo --key-env NAME')
+  if (!key) throw new CliError('Klaviyo is not connected.', CLI_COMMAND + ' connect klaviyo --key-env NAME')
   const metricId = await new Klaviyo(key).placedOrderMetricId()
   if (!metricId) throw new CliError('Klaviyo has no Placed Order metric.', 'Connect Shopify to Klaviyo first.')
   const db = await openDb()
@@ -1251,7 +1254,7 @@ segments.command('propose').argument('<kind>', 'winback').option('--out <file>',
     const plan = buildPlan({ lapsedAfterDays: s.days, basis: s.basis, metricId })
     writePlan(opts.out, plan)
     saveArtifact(basename(opts.out), JSON.stringify(plan, null, 2))
-    emit(format(), { plan, file: opts.out }, () => `Plan written to ${opts.out}. Nothing was created.\nSegment: ${plan.name}\nWhy: ${plan.reason}\nReview it, then run: cosmic segments apply ${opts.out} --confirm`)
+    emit(format(), { plan, file: opts.out }, () => `Plan written to ${opts.out}. Nothing was created.\nSegment: ${plan.name}\nWhy: ${plan.reason}\nReview it, then run: ${CLI_COMMAND} segments apply ${opts.out} --confirm`)
   } finally {
     await db.close()
   }
@@ -1259,7 +1262,7 @@ segments.command('propose').argument('<kind>', 'winback').option('--out <file>',
 segments.command('apply').argument('<plan>').option('--confirm', 'create the segment').option('--key-env <name>', 'variable holding a Klaviyo key with segments write access').action(run(async (file: string, opts) => {
   const plan = readPlan(file)
   const key = (opts.keyEnv ? process.env[opts.keyEnv] : undefined) ?? getSecret('klaviyo-write-key')
-  if (opts.confirm && !key) throw new CliError('A separate Klaviyo key with Segments write access is needed.', 'cosmic segments apply PLAN --confirm --key-env NAME', 'missing_secret')
+  if (opts.confirm && !key) throw new CliError('A separate Klaviyo key with Segments write access is needed.', CLI_COMMAND + ' segments apply PLAN --confirm --key-env NAME', 'missing_secret')
   const r = await applyPlan(plan, key ?? '', opts)
   emit(format(), r, () => `Created segment ${r.name} (${r.segmentId}). Nothing was sent.`)
 }))
@@ -1277,17 +1280,17 @@ withRegistry(kits.command('list').description('List kits in the registry').optio
   const reg = registry(opts)
   const k = listKits(reg, opts.type ? assertType(opts.type) : undefined)
   const store = readWorkspace().type === 'shopify' && !opts.type
-  emit(format(), { source: reg.source, kits: k }, () => k.map((x) => `${x.name} ${x.version}: ${x.summary}${store ? '' : ` (for ${x.types.join(', ')})`}`).join('\n') || `No kits for ${opts.type} yet. cosmic kits list shows them all.`)
+  emit(format(), { source: reg.source, kits: k }, () => k.map((x) => `${x.name} ${x.version}: ${x.summary}${store ? '' : ` (for ${x.types.join(', ')})`}`).join('\n') || `No kits for ${opts.type} yet. ${CLI_COMMAND} kits list shows them all.`)
 }))
 withRegistry(kits.command('search').argument('<query>').description('Find kits by name, keyword or summary')).action(run(async (query: string, opts) => {
   const k = searchKits(registry(opts), query)
-  emit(format(), k, () => (k.length ? k.map((x) => `${x.name} ${x.version}: ${x.summary}`).join('\n') : `No kits match "${query}". Try cosmic kits list`))
+  emit(format(), k, () => (k.length ? k.map((x) => `${x.name} ${x.version}: ${x.summary}`).join('\n') : `No kits match "${query}". Try ${CLI_COMMAND} kits list`))
 }))
 withRegistry(kits.command('show').argument('<name>').description("Show a kit's README, needs and secrets before adding it")).action(run(async (name: string, opts) => {
   const r = showKit(registry(opts), name)
   const m = r.manifest
   const prompt = kitPrompt(m)
-  emit(format(), { ...r, prompt }, () => [r.readme.trim(), '', `Version: ${m.version}`, `Needs: ${m.needs.join(', ')}`, `Writes: ${m.writes}`, `Secrets: ${m.secrets.map((s) => `${s.name}${s.required ? '' : ' (optional)'}`).join(', ') || 'none'}`, `Files (${r.files.length}):`, ...r.files.map((f) => `  ${f}`), '', `Add it: cosmic kits add ${m.name}`, '', 'Or paste this into your agent:', prompt].join('\n'))
+  emit(format(), { ...r, prompt }, () => [r.readme.trim(), '', `Version: ${m.version}`, `Needs: ${m.needs.join(', ')}`, `Writes: ${m.writes}`, `Secrets: ${m.secrets.map((s) => `${s.name}${s.required ? '' : ' (optional)'}`).join(', ') || 'none'}`, `Files (${r.files.length}):`, ...r.files.map((f) => `  ${f}`), '', `Add it: ${CLI_COMMAND} kits add ${m.name}`, '', 'Or paste this into your agent:', prompt].join('\n'))
 }))
 withRegistry(kits.command('prompt').argument('<name>').description('Print a setup prompt to paste into Claude Code, Cursor or Codex')).action(run(async (name: string, opts) => {
   const prompt = kitPrompt(showKit(registry(opts), name).manifest)
@@ -1342,15 +1345,15 @@ skills.command('push').argument('<directory>', 'a folder with a SKILL.md at the 
   .action(run(async (dir: string, opts) => {
     const s = readSkillDir(dir, opts.slug)
     await new CloudClient().putSkill(s.slug, s.files)
-    emit(format(), { slug: s.slug, pushed: true, files: s.files.map((f) => f.path), bytes: s.bytes }, () => `Pushed ${s.slug} to Starstead Cloud: ${s.files.length} file${s.files.length === 1 ? '' : 's'}, ${Math.ceil(s.bytes / 1024)} KB.\nInstall it on a machine with: cosmic skills sync`)
+    emit(format(), { slug: s.slug, pushed: true, files: s.files.map((f) => f.path), bytes: s.bytes }, () => `Pushed ${s.slug} to Starstead Cloud: ${s.files.length} file${s.files.length === 1 ? '' : 's'}, ${Math.ceil(s.bytes / 1024)} KB.\nInstall it on a machine with: ${CLI_COMMAND} skills sync`)
   }))
 skills.command('delete').argument('<slug>').description('Delete one of the workspace\'s own skills from Starstead Cloud').action(run(async (slug: string) => {
   assertSlug(slug)
   const client = new CloudClient()
   // Listing first tells "no such skill" apart from "Cloud does not have skills yet".
-  if (!(await client.skills()).some((x) => x.slug === slug)) throw new CliError(`This workspace has no skill named ${slug} on Starstead Cloud.`, 'cosmic skills status', 'unknown_skill')
+  if (!(await client.skills()).some((x) => x.slug === slug)) throw new CliError(`This workspace has no skill named ${slug} on Starstead Cloud.`, CLI_COMMAND + ' skills status', 'unknown_skill')
   await client.deleteSkill(slug)
-  emit(format(), { slug, deleted: true }, () => `Deleted ${slug} from Starstead Cloud.\nCopies installed on a machine are removed by its next cosmic skills sync.`)
+  emit(format(), { slug, deleted: true }, () => `Deleted ${slug} from Starstead Cloud.\nCopies installed on a machine are removed by its next ${CLI_COMMAND} skills sync.`)
 }))
 withRegistry(skills.command('status').description('Show installed skills and kits not installed yet. When logged in to Starstead Cloud, also the workspace\'s own skills there')).action(run(async (opts) => {
   // What the store keeps on Starstead Cloud, beside what is installed here. Status never fails because Cloud did.
@@ -1363,7 +1366,7 @@ withRegistry(skills.command('status').description('Show installed skills and kit
     }
   }
   const r = skillsStatus(registry(opts)).map((t) => ({ ...t, account: onCloud }))
-  emit(format(), r, () => (onCloud.status === 'ok' ? `On Starstead Cloud: ${onCloud.skills.join(', ') || 'no workspace skills'}\n` : '') + r.map((t) => `${t.target}: ${t.installed ? `installed (${t.installedVersion}), kits: ${t.kits.join(', ') || 'none'}${t.storeSkills.length ? `, store skills: ${t.storeSkills.join(', ')}` : ''}` : 'not installed'}${t.installed && t.newKits.length ? `\n  new: ${t.newKits.join(', ')}. Run cosmic skills sync` : ''}`).join('\n'))
+  emit(format(), r, () => (onCloud.status === 'ok' ? `On Starstead Cloud: ${onCloud.skills.join(', ') || 'no workspace skills'}\n` : '') + r.map((t) => `${t.target}: ${t.installed ? `installed (${t.installedVersion}), kits: ${t.kits.join(', ') || 'none'}${t.storeSkills.length ? `, store skills: ${t.storeSkills.join(', ')}` : ''}` : 'not installed'}${t.installed && t.newKits.length ? `\n  new: ${t.newKits.join(', ')}. Run ${CLI_COMMAND} skills sync` : ''}`).join('\n'))
 }))
 skills.command('uninstall').description('Remove the skills this CLI installed. Files you edited are kept').option('--target <target>', 'claude, cursor or all', 'all').action(run(async (opts) => {
   const r = uninstallSkills(targets(opts.target))
@@ -1384,7 +1387,7 @@ notes.command('add').argument('<text...>').option('--metric <name>', 'tie the no
 }))
 notes.command('list').description('List the notes').action(run(async () => {
   const all = readNotes()
-  emit(format(), { rule: NOTES_RULE, notes: all }, () => (all.length ? all.map((n) => `[${n.id}] ${n.metric ?? 'all metrics'}: ${n.text}`).join('\n') : 'No notes yet. Add one: cosmic notes add "Exclude wholesale orders from revenue"'))
+  emit(format(), { rule: NOTES_RULE, notes: all }, () => (all.length ? all.map((n) => `[${n.id}] ${n.metric ?? 'all metrics'}: ${n.text}`).join('\n') : 'No notes yet. Add one: ' + CLI_COMMAND + ' notes add "Exclude wholesale orders from revenue"'))
 }))
 notes.command('remove').argument('<id>').description('Remove a note by its id').action(run(async (id: string) => {
   const n = removeNote(id)
@@ -1405,7 +1408,7 @@ program.command('deploy').description('Run the daily sync from your own GitHub a
     return
   }
   const repo: string | undefined = opts.repo ?? config.deploy?.repo
-  if (!repo) throw new CliError('Which repo should run the sync?', 'cosmic deploy --repo OWNER/NAME', 'no_repo')
+  if (!repo) throw new CliError('Which repo should run the sync?', CLI_COMMAND + ' deploy --repo OWNER/NAME', 'no_repo')
   opts.repo = repo
   const plan = deployPlan(config, opts.repo)
   if (!opts.yes) {
@@ -1420,7 +1423,7 @@ program.command('deploy').description('Run the daily sync from your own GitHub a
   for (const s of plan.secrets) {
     const w = wh.get(s)
     const v = w ? getSourceSecret(w.slug, w.field) : getSecret(names[s as keyof typeof names])
-    if (!v) throw new CliError(`Missing ${s}.`, s === 'LIFECYCLE_DATABASE_URL' ? 'Create a Postgres database, then cosmic init --database-url-env NAME' : 'cosmic doctor', 'missing_secret')
+    if (!v) throw new CliError(`Missing ${s}.`, s === 'LIFECYCLE_DATABASE_URL' ? 'Create a Postgres database, then ' + CLI_COMMAND + ' init --database-url-env NAME' : CLI_COMMAND + ' doctor', 'missing_secret')
     secrets[s] = v
   }
   const r = deploy(config, opts.repo, secrets)
@@ -1436,7 +1439,7 @@ jobs.command('list').description('Recent runs of the daily sync, and the current
 }))
 jobs.command('run').description('Start the daily sync now').option('--repo <owner/name>').action(run(async (opts) => {
   const r = deployRun(opts.repo ?? readConfig().deploy?.repo)
-  emit(format(), r, () => `Started a sync in ${r.repo}. Check it with cosmic jobs list`)
+  emit(format(), r, () => `Started a sync in ${r.repo}. Check it with ${CLI_COMMAND} jobs list`)
 }))
 
 program.command('logs').description('Recent sync runs on this machine. --cloud shows the runs on Starstead Cloud, --actions the last GitHub Actions log, --follow waits for a running one')
@@ -1455,9 +1458,9 @@ program.command('logs').description('Recent sync runs on this machine. --cloud s
     }
     if (opts.cloud && !opts.follow && !opts.actions && !opts.repo && loggedIn()) {
       const limit = Number(opts.limit)
-      if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new CliError('Use a limit from 1 to 200.', 'cosmic logs --cloud --limit 20', 'bad_value')
+      if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new CliError('Use a limit from 1 to 200.', CLI_COMMAND + ' logs --cloud --limit 20', 'bad_value')
       const runs = (await new CloudClient().runs(limit)).map((r) => ({ source: String(r.source_id ?? r.source ?? ''), status: String(r.status ?? ''), rows: Number(r.rows ?? 0), startedAt: r.started_at ?? null, finishedAt: r.finished_at ?? null, detail: null, code: r.code ?? null }))
-      emit(format(), runs, () => (runs.length ? runs.map((r) => `${clock(r.startedAt)}  ${r.source.padEnd(8)} ${r.status.padEnd(8)} ${r.rows} rows${r.code ? ` (${r.code})` : ''}`).join('\n') : 'Nothing has synced on Starstead Cloud yet. Start one: cosmic sync --cloud'))
+      emit(format(), runs, () => (runs.length ? runs.map((r) => `${clock(r.startedAt)}  ${r.source.padEnd(8)} ${r.status.padEnd(8)} ${r.rows} rows${r.code ? ` (${r.code})` : ''}`).join('\n') : 'Nothing has synced on Starstead Cloud yet. Start one: ' + CLI_COMMAND + ' sync --cloud'))
       return
     }
     if (opts.cloud && !opts.actions && !opts.follow && !opts.repo && format() === 'text') console.error('Not logged in to Starstead Cloud, so this is the GitHub Actions log. Its own flag is now --actions.')
@@ -1471,13 +1474,13 @@ program.command('logs').description('Recent sync runs on this machine. --cloud s
       await migrateIfFree(db, 'logs')
       const rows = await db.query(`SELECT source, status, rows_written, started_at, finished_at, detail, code FROM meta_sync_run ORDER BY started_at DESC LIMIT $1`, [Number(opts.limit)])
       const runs = rows.map((r) => ({ source: String(r.source), status: String(r.status), rows: Number(r.rows_written), startedAt: new Date(String(r.started_at)).toISOString(), detail: r.detail ? String(r.detail) : null, code: r.code ? String(r.code) : null }))
-      emit(format(), runs, () => (runs.length ? runs.map((r) => `${r.startedAt.slice(0, 16).replace('T', ' ')}  ${r.source.padEnd(8)} ${r.status.padEnd(8)} ${r.rows} rows${r.detail ? `  ${r.detail}` : ''}${r.code ? ` (${r.code})` : ''}`).join('\n') : 'Nothing synced yet. Run cosmic sync'))
+      emit(format(), runs, () => (runs.length ? runs.map((r) => `${r.startedAt.slice(0, 16).replace('T', ' ')}  ${r.source.padEnd(8)} ${r.status.padEnd(8)} ${r.rows} rows${r.detail ? `  ${r.detail}` : ''}${r.code ? ` (${r.code})` : ''}`).join('\n') : 'Nothing synced yet. Run ' + CLI_COMMAND + ' sync'))
     } finally {
       await db.close()
     }
   }))
 
-const configCmd = program.command('config').description('Settings, such as reconcile tolerances, the query row cap and the default window. cosmic config list shows them all')
+const configCmd = program.command('config').description('Settings, such as reconcile tolerances, the query row cap and the default window. ' + CLI_COMMAND + ' config list shows them all')
 configCmd.command('list').action(run(async () => {
   const s = listSettings()
   emit(format(), s, () => s.map((x) => `${x.key} = ${x.value ?? (x.default !== null ? `${x.default} (default)` : '(not set)')}    ${x.description}`).join('\n'))
@@ -1548,12 +1551,12 @@ const tools = program.command('tools').description('Read-only Klaviyo and Shopif
 tools.command('catalog').option('--query <text>', 'only tools whose id or description contains this').description('List the built-in tools and their inputs').action(run(async (opts) => {
   const q = String(opts.query ?? '').toLowerCase()
   const c = toolCatalog().filter((t) => !q || `${t.id} ${t.description}`.toLowerCase().includes(q))
-  const note = 'Not limited to this list: any kie:, fal:, apify: or scrapecreators: ref also runs. See cosmic tools providers'
+  const note = 'Not limited to this list: any kie:, fal:, apify: or scrapecreators: ref also runs. See ' + CLI_COMMAND + ' tools providers'
   emit(format(), c, () => [...(c.length ? c.map((t) => `${t.id}${t.input.length ? ` (${t.input.join(', ')})` : ''}\n  ${t.description}`) : [`No built-in tool matches "${opts.query}".`]), note].join('\n'))
 }))
 tools.command('providers').description('The four open providers: ref shape, where ids are listed, which key each needs').action(run(async () => {
   const p = openProviders()
-  emit(format(), p, () => p.map((x) => `${x.ref}  ${x.connected ? 'key set' : `no key. cosmic secrets set ${x.secret} --from-env YOUR_VAR`}\n  Example: ${x.example}\n  Ids: ${x.catalog}\n  ${x.billing}`).join('\n'))
+  emit(format(), p, () => p.map((x) => `${x.ref}  ${x.connected ? 'key set' : `no key. ${CLI_COMMAND} secrets set ${x.secret} --from-env YOUR_VAR`}\n  Example: ${x.example}\n  Ids: ${x.catalog}\n  ${x.billing}`).join('\n'))
 }))
 tools.command('run').argument('<tool>', 'a built-in tool id, or kie:<model>, fal:<endpoint_id>, apify:<owner~actor>, scrapecreators:<path>')
   .option('--input <json>', 'tool input as JSON', '{}')
@@ -1567,7 +1570,7 @@ tools.command('run').argument('<tool>', 'a built-in tool id, or kie:<model>, fal
     try {
       input = JSON.parse(opts.body ?? opts.input)
     } catch {
-      throw new CliError('--input is not valid JSON.', `cosmic tools run ${id} --input '{"start":"2026-10-01","end":"2026-10-31"}'`, 'bad_input')
+      throw new CliError('--input is not valid JSON.', `${CLI_COMMAND} tools run ${id} --input '{"start":"2026-10-01","end":"2026-10-31"}'`, 'bad_input')
     }
     let r: ToolRun
     if (parseRef(id)) {
@@ -1581,9 +1584,9 @@ tools.command('run').argument('<tool>', 'a built-in tool id, or kie:<model>, fal
     emit(format(), withCloud(r, await postRunToCloud(r)), () => {
       if (r.status === 'failed') return `Run ${r.id} failed: ${r.error}`
       if (r.status === 'running') return opts.wait
-        ? `Run ${r.id} is still going after ${opts.timeout} seconds. It was not stopped and it is still billing.\nDo not run it again. Check it with: cosmic tools get ${r.id}`
-        : `Started run ${r.id} on ${r.provider}. Check it with: cosmic tools get ${r.id}`
-      return [opts.out ? `Wrote the output to ${opts.out}` : JSON.stringify(r.output, null, 2), costLine(r), `Run ${r.id} saved. cosmic tools get ${r.id}`].filter(Boolean).join('\n')
+        ? `Run ${r.id} is still going after ${opts.timeout} seconds. It was not stopped and it is still billing.\nDo not run it again. Check it with: ${CLI_COMMAND} tools get ${r.id}`
+        : `Started run ${r.id} on ${r.provider}. Check it with: ${CLI_COMMAND} tools get ${r.id}`
+      return [opts.out ? `Wrote the output to ${opts.out}` : JSON.stringify(r.output, null, 2), costLine(r), `Run ${r.id} saved. ${CLI_COMMAND} tools get ${r.id}`].filter(Boolean).join('\n')
     })
     if (r.status === 'failed') process.exitCode = 1
   }))
@@ -1599,7 +1602,7 @@ tools.command('get').argument('<run>').option('--out <file>', 'write the output 
 tools.command('abort').argument('<run>').description('Ask the provider to stop a run that is still going. Works for Apify and fal. Work already done may still be billed').action(run(async (id: string) => {
   const a = await abortRun(getRun(id), defaultOpenContext())
   const sent = await postRunToCloud(a.run)
-  emit(format(), { ...withCloud(a.run, sent), aborted: a.aborted }, () => (a.aborted ? `Stopped run ${a.run.id} on ${a.run.provider}. ${a.run.error}` : `Run ${a.run.id} had already ${a.run.status === 'succeeded' ? 'finished' : a.run.status}. Nothing was stopped. cosmic tools get ${a.run.id}`))
+  emit(format(), { ...withCloud(a.run, sent), aborted: a.aborted }, () => (a.aborted ? `Stopped run ${a.run.id} on ${a.run.provider}. ${a.run.error}` : `Run ${a.run.id} had already ${a.run.status === 'succeeded' ? 'finished' : a.run.status}. Nothing was stopped. ${CLI_COMMAND} tools get ${a.run.id}`))
 }))
 tools.command('runs').option('--limit <n>', 'runs to show', '20').description('Recent tool runs').action(run(async (opts) => {
   const r = listRuns(Number(opts.limit))
@@ -1621,9 +1624,9 @@ program.command('exec').argument('<command...>').description('Run a command with
   // --yes counts only before the command, so a --yes meant for the command (npx --yes) still reaches it.
   // Read by hand: commander would take it from anywhere, and positional options would break --format after a command.
   const { yes, command } = splitExecArgs(args)
-  if (!command.length) throw new CliError('No command to run.', 'cosmic exec --yes -- your-command', 'bad_args')
+  if (!command.length) throw new CliError('No command to run.', CLI_COMMAND + ' exec --yes -- your-command', 'bad_args')
   // Every saved key goes to the command. A script or agent must say so on purpose.
-  if (!process.stdin.isTTY && !yes) throw new CliError('cosmic exec gives the command every saved key, and no person is at the keyboard to see it.', `Check the command, then run: cosmic exec --yes -- ${command.join(' ')}`, 'confirm_needed')
+  if (!process.stdin.isTTY && !yes) throw new CliError(CLI_COMMAND + ' exec gives the command every saved key, and no person is at the keyboard to see it.', `Check the command, then run: ${CLI_COMMAND} exec --yes -- ${command.join(' ')}`, 'confirm_needed')
   const env: NodeJS.ProcessEnv = { ...process.env }
   const provided: string[] = []
   for (const name of ALL_SECRETS) {
@@ -1642,7 +1645,7 @@ program.command('exec').argument('<command...>').description('Run a command with
   } catch {
     // Not set up: pass only what exists.
   }
-  if (format() === 'text') console.error(`cosmic exec: passing ${provided.length ? provided.join(', ') : 'no keys'}`)
+  if (format() === 'text') console.error(`${CLI_COMMAND} exec: passing ${provided.length ? provided.join(', ') : 'no keys'}`)
   const r = spawnSync(command[0]!, command.slice(1), { stdio: 'inherit', env })
   if (r.error) throw new CliError(`Could not run ${command[0]}: ${r.error.message}`, 'Check the command name.', 'exec_failed')
   process.exitCode = r.status ?? 1
@@ -1694,7 +1697,7 @@ sources.command('import').argument('<name>').requiredOption('--csv <file>', 'CSV
   try {
     await migrate(db)
     const r = await importCsv(db, name, opts.csv, opts.dateColumn)
-    emit(format(), r, () => `Imported ${r.days} day${r.days === 1 ? '' : 's'} (${r.from} to ${r.to}) into ${r.table}: ${r.columns.join(', ')}\nQuery it with cosmic query "SELECT * FROM ${r.table} ORDER BY date DESC"`)
+    emit(format(), r, () => `Imported ${r.days} day${r.days === 1 ? '' : 's'} (${r.from} to ${r.to}) into ${r.table}: ${r.columns.join(', ')}\nQuery it with ${CLI_COMMAND} query "SELECT * FROM ${r.table} ORDER BY date DESC"`)
   } finally {
     await db.close()
   }
@@ -1709,13 +1712,13 @@ warehouse.command('show').argument('<slug>').description('What a source needs, w
   const s = findSource(slug)
   const { config, ...rest } = s
   const resources = ((config as { resources?: { name: string }[] } | undefined)?.resources ?? []).map((r) => r.name)
-  const connectCmd = `cosmic warehouse connect ${s.slug} ${[...s.credentials.map((c) => `--secret ${c.name}=${c.name.toUpperCase()}_VAR`), ...s.params.map((p) => `--set ${p.name}=${p.example}`)].join(' ')}`.trim()
+  const connectCmd = `${CLI_COMMAND} warehouse connect ${s.slug} ${[...s.credentials.map((c) => `--secret ${c.name}=${c.name.toUpperCase()}_VAR`), ...s.params.map((p) => `--set ${p.name}=${p.example}`)].join(' ')}`.trim()
   const out = { ...rest, resources, schema: datasetFor(s.slug), connect: config ? connectCmd : null }
   emit(format(), out, () => [
     `${s.name} (${s.slug}), ${s.category}, ${s.readiness}`,
     `Why: ${s.why}`,
     s.docs ? `API docs: ${s.docs}` : '',
-    resources.length ? `Loads: ${resources.join(', ')} into schema ${datasetFor(s.slug)}` : 'No connector yet. Bring daily totals in with: cosmic sources import NAME --csv FILE',
+    resources.length ? `Loads: ${resources.join(', ')} into schema ${datasetFor(s.slug)}` : 'No connector yet. Bring daily totals in with: ' + CLI_COMMAND + ' sources import NAME --csv FILE',
     ...s.credentials.map((c) => `Needs ${c.name}: ${c.label}. ${c.help}`),
     ...s.params.map((p) => `Needs setting ${p.name}: ${p.label} (for example ${p.example})`),
     s.tested ? `Tested: ${s.tested}` : '',
@@ -1742,7 +1745,7 @@ warehouse.command('disconnect').argument('<slug>').description('Forget a source 
 
 warehouse.command('list').description('Connected warehouse sources').action(run(async () => {
   const list = connectedSources(readConfig()).map((c) => ({ ...c, schema: datasetFor(c.slug), name: findSource(c.slug).name }))
-  emit(format(), list, () => list.length ? list.map((c) => `${c.name} (${c.slug}) -> ${c.schema}, personal data ${c.personalData === 'keep' ? 'kept' : 'removed'}, connected ${c.connectedAt.slice(0, 10)}`).join('\n') : 'No warehouse sources connected. See cosmic sources catalog')
+  emit(format(), list, () => list.length ? list.map((c) => `${c.name} (${c.slug}) -> ${c.schema}, personal data ${c.personalData === 'keep' ? 'kept' : 'removed'}, connected ${c.connectedAt.slice(0, 10)}`).join('\n') : 'No warehouse sources connected. See ' + CLI_COMMAND + ' sources catalog')
 }))
 
 warehouse.command('sync').argument('[slugs...]').description('Load fresh data from connected warehouse sources').option('--verbose', 'show the loader log').action(write('warehouse sync', async (slugs: string[], opts) => {
@@ -1781,7 +1784,7 @@ warehouse.command('schema').argument('[slug]').description('Tables and columns t
   // JSON: one object per column, the same shape as cosmic schema. Text: one line per column.
   const grouped: Record<string, { column: string; type: string; personal: boolean; freeText: boolean }[]> = {}
   for (const c of cols) (grouped[`${c.schema}.${c.table}`] ??= []).push({ column: c.column, type: c.type, personal: c.personal, freeText: c.freeText })
-  emit(format(), grouped, () => Object.keys(grouped).length ? Object.entries(grouped).map(([t, c]) => `${t}\n  ${c.map((x) => `${x.column} ${x.type}${x.personal ? ' (personal)' : ''}`).join('\n  ')}`).join('\n\n') : 'Nothing loaded yet. Run cosmic warehouse sync')
+  emit(format(), grouped, () => Object.keys(grouped).length ? Object.entries(grouped).map(([t, c]) => `${t}\n  ${c.map((x) => `${x.column} ${x.type}${x.personal ? ' (personal)' : ''}`).join('\n  ')}`).join('\n\n') : 'Nothing loaded yet. Run ' + CLI_COMMAND + ' warehouse sync')
 }))
 
 warehouse.command('scrub').description('Empty personal columns that an older version stored. Shows counts first; --confirm applies').option('--confirm', 'empty the columns. Without it nothing is changed').action(write('warehouse scrub', async (opts) => {
@@ -1822,7 +1825,7 @@ warehouse.command('query').argument('<sql>').description('Run one read-only SQL 
   }
 }))
 
-warehouse.command('add-api').argument('<slug>').requiredOption('--spec <file>', 'JSON spec: name, credentials, params and a dlt rest_api config').description('Add any REST API as a source. See cosmic docs warehouse').action(run(async (slug: string, opts) => {
+warehouse.command('add-api').argument('<slug>').requiredOption('--spec <file>', 'JSON spec: name, credentials, params and a dlt rest_api config').description('Add any REST API as a source. See ' + CLI_COMMAND + ' docs warehouse').action(run(async (slug: string, opts) => {
   const r = addCustomSource(slug, opts.spec)
   emit(format(), r, () => `Added ${slug}.\nNext: ${r.next}`)
 }))
@@ -1833,7 +1836,7 @@ program.command('provision').description('Create a managed database in your own 
   .option('--region <id>', 'Neon region', 'aws-us-east-2')
   .option('--yes', 'create it. Without this, only prints the plan')
   .action(write('provision', async (provider: string, opts) => {
-    if (provider !== 'neon') throw new CliError(`Unsupported provider ${provider}.`, 'cosmic provision neon --key-env NEON_API_KEY', 'bad_provider')
+    if (provider !== 'neon') throw new CliError(`Unsupported provider ${provider}.`, CLI_COMMAND + ' provision neon --key-env NEON_API_KEY', 'bad_provider')
     if (!opts.yes) {
       const plan = neonPlan(opts.name, opts.region)
       emit(format(), plan, () => ['This would create:', ...plan.creates.map((c) => `  ${c}`), `Cost: ${plan.cost}`, 'Nothing was created. Add --yes to go ahead.'].join('\n'))
@@ -1847,12 +1850,12 @@ program.command('provision').description('Create a managed database in your own 
     try {
       await init({ databaseUrlEnv: 'LIFECYCLE_PROVISIONED_URL' })
     } catch (e) {
-      if (e instanceof CliError && e.code === 'no_keychain') throw new CliError('Created the Neon project, but there is no keychain here to store its connection string.', 'Copy the connection string from the Neon console into LIFECYCLE_DATABASE_URL, then cosmic init --database-url-env LIFECYCLE_DATABASE_URL', 'no_keychain')
+      if (e instanceof CliError && e.code === 'no_keychain') throw new CliError('Created the Neon project, but there is no keychain here to store its connection string.', 'Copy the connection string from the Neon console into LIFECYCLE_DATABASE_URL, then ' + CLI_COMMAND + ' init --database-url-env LIFECYCLE_DATABASE_URL', 'no_keychain')
       throw e
     } finally {
       delete process.env.LIFECYCLE_PROVISIONED_URL
     }
-    emit(format(), { provider, projectId: p.projectId, region: p.region, database: 'postgres' }, () => `Created Neon project ${p.projectId} in ${p.region} and set it as this CLI's database.\nNext: cosmic sync, then cosmic deploy --repo OWNER/NAME`)
+    emit(format(), { provider, projectId: p.projectId, region: p.region, database: 'postgres' }, () => `Created Neon project ${p.projectId} in ${p.region} and set it as this CLI's database.\nNext: ${CLI_COMMAND} sync, then ${CLI_COMMAND} deploy --repo OWNER/NAME`)
   }))
 
 program.command('status').description('One-screen summary: setup, sources, trust, the daily sync and updates').action(run(async () => {
@@ -1871,12 +1874,12 @@ program.command('status').description('One-screen summary: setup, sources, trust
     const shopifyExport = db ? await exportProgress(db) : null
     const out = { version: VERSION, setUp: Boolean(config), database: config?.database.kind ?? null, sources, trust, deployRepo: config?.deploy?.repo ?? null, update, checklist, shopifyExport }
     emit(format(), out, () => [
-      `lifecycle ${VERSION}${update.newer ? `  (update available: ${update.latest}. To get it, ${UPDATE_HINT})` : ''}`,
-      config ? `Database: ${config.database.kind}` : 'Not set up. Run cosmic init, or follow cosmic docs quickstart',
+      `${CLI_ALIAS} ${VERSION}${update.newer ? `  (update available: ${update.latest}. To get it, ${UPDATE_HINT})` : ''}`,
+      config ? `Database: ${config.database.kind}` : 'Not set up. Run ' + CLI_COMMAND + ' init, or follow ' + CLI_COMMAND + ' docs quickstart',
       ...sources.map((s) => `${s.connected ? 'connected    ' : 'not connected'} ${s.name}${s.lastSync ? `, last sync ${s.lastSync.slice(0, 16).replace('T', ' ')}` : ''}`),
       trust ? `Trust: ${trust.line}` : '',
       shopifyExport?.state === 'running' ? `Shopify order export: ${shopifyExport.ordersExported}${shopifyExport.ordersExpected ? ` of about ${shopifyExport.ordersExpected}` : ''} orders so far. The next sync picks it up.` : '',
-      `Daily sync: ${config?.deploy?.repo ?? 'not deployed. cosmic deploy --repo OWNER/NAME'}`,
+      `Daily sync: ${config?.deploy?.repo ?? 'not deployed. ' + CLI_COMMAND + ' deploy --repo OWNER/NAME'}`,
       ...(checklist.done < checklist.total ? checklistLines(checklist) : []),
     ].filter(Boolean).join('\n'))
   } finally {
@@ -1933,11 +1936,11 @@ program.command('doctor').description('Check keys, connections and sync age').ac
 program.command('docs').argument('[topic]', `one of: ${Object.keys(DOCS).join(', ')}`).description('Read the built-in docs. With no topic, lists the topics').action(run(async (topic: string | undefined) => {
   if (!topic) {
     const topics = [...new Set([...Object.keys(DOC_TOPICS), ...Object.keys(DOCS)])].filter((t) => t in DOCS).map((t) => ({ topic: t, about: DOC_TOPICS[t] ?? '' }))
-    emit(format(), { topics }, () => ['Topics. Read one with cosmic docs TOPIC:', ...topics.map((t) => `  ${t.topic.padEnd(16)}${t.about}`), '', 'New here? cosmic docs quickstart'].join('\n'))
+    emit(format(), { topics }, () => ['Topics. Read one with ' + CLI_COMMAND + ' docs TOPIC:', ...topics.map((t) => `  ${t.topic.padEnd(16)}${t.about}`), '', 'New here? ' + CLI_COMMAND + ' docs quickstart'].join('\n'))
     return
   }
   const doc = DOCS[topic]
-  if (!doc) throw new CliError(`No doc named ${topic}.`, 'cosmic docs commands')
+  if (!doc) throw new CliError(`No doc named ${topic}.`, CLI_COMMAND + ' docs commands')
   emit(format(), { topic, doc }, () => doc)
 }))
 
@@ -1945,7 +1948,7 @@ program.command('docs').argument('[topic]', `one of: ${Object.keys(DOCS).join(',
 // sources is left out: cosmic sources runs sources list.
 for (const g of [cloud, workspaceCmd, connect, clickhouse, metrics, costs, report, segments, kits, skills, notes, jobs, configCmd, secretsCmd, tools, files, warehouse]) {
   g.allowExcessArguments().action(run(async (_opts: unknown, cmd: Command) => {
-    if (cmd.args.length) throw new CliError(`Unknown ${g.name()} command: ${cmd.args[0]}.`, `cosmic ${g.name()} --help`, 'bad_value')
+    if (cmd.args.length) throw new CliError(`Unknown ${g.name()} command: ${cmd.args[0]}.`, `${CLI_COMMAND} ${g.name()} --help`, 'bad_value')
     g.help()
   }))
 }
@@ -1953,9 +1956,9 @@ for (const g of [cloud, workspaceCmd, connect, clickhouse, metrics, costs, repor
 // Bare cosmic: where to start, then the full help, exit 0.
 const START_HERE = [
   'Start here:',
-  '  cosmic demo                   See every check work on an example. No keys needed.',
-  '  cosmic docs quickstart        Three steps to your own numbers.',
-  '  cosmic init --type shopify    Set up this machine (or ecommerce, saas, b2b, agency, creator).',
+  '  ' + CLI_COMMAND + ' demo                   See every check work on an example. No keys needed.',
+  '  ' + CLI_COMMAND + ' docs quickstart        Three steps to your own numbers.',
+  '  ' + CLI_COMMAND + ' init --type shopify    Set up this machine (or ecommerce, saas, b2b, agency, creator).',
   `  Or paste into Claude Code, Cursor or Codex: "${AGENT_PROMPT}"`,
 ].join('\n')
 if (process.argv.length <= 2) {
