@@ -123,7 +123,7 @@ describe('first run, from the UX-99 audit', { timeout: 60_000 }, () => {
   // 0.24.0: login signs in through the browser, so help no longer names a token kind. It still never says store token.
   it('--help never says store token', () => {
     const r = cosmic(fresh(), '--help')
-    expect(r.out).toContain('Sign this machine in to Cosmic Cloud')
+    expect(r.out.replace(/\s+/g, ' ')).toContain('Sign this machine in to Starstead Cloud') // help wraps at the longer name
     expect(r.out).not.toMatch(/store token/)
     expect(r.out).toMatch(/^Usage: cosmic/)
   })

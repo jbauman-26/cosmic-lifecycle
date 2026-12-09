@@ -133,7 +133,7 @@ function explain(e) {
                 throw new CliError(`The Merchant API is not turned on for this Google Cloud project${detail}`, 'Turn on the Merchant API in the Cloud project, wait a few minutes, then connect again.', 'merchant_center_permission');
             }
             if (/regist/i.test(message)) {
-                throw new CliError(`This Google Cloud project is not registered with the Merchant Center account${detail}`, 'The account owner registers the project once in the Cosmic AI app (developer registration), then connect again.', 'merchant_center_permission');
+                throw new CliError(`This Google Cloud project is not registered with the Merchant Center account${detail}`, 'The account owner registers the project once in the Starstead AI app (developer registration), then connect again.', 'merchant_center_permission');
             }
             throw new CliError(`The signed-in Google account cannot read that Merchant Center account${detail}`, 'Check the account id, and that the Google user has Performance and insights or Admin access in Merchant Center.', 'merchant_center_permission');
         }

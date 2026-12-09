@@ -205,8 +205,8 @@ export const QUICKSTART_COMMAND = 'cosmic docs quickstart'
 // The text a person pastes into Claude Code, Cursor or Codex to have their agent run a kit.
 export function kitPrompt(kit: { name: string; title: string; needs: string[] }) {
   return [
-    `Run the Cosmic Lifecycle "${kit.title}" kit for my ${noun()}.`,
-    `If \`cosmic\` is not set up yet, follow the output of \`${QUICKSTART_COMMAND}\` first, connecting ${kit.needs.join(' and ')}. The CLI ships inside the Cosmic AI app and Cosmic Cloud.`,
+    `Run the Starstead Lifecycle "${kit.title}" kit for my ${noun()}.`,
+    `If \`cosmic\` is not set up yet, follow the output of \`${QUICKSTART_COMMAND}\` first, connecting ${kit.needs.join(' and ')}. The CLI ships inside the Starstead AI app and Starstead Cloud.`,
     `Then run \`cosmic kits add ${kit.name}\` and follow lifecycle-kits/${kit.name}/AGENT.md in order, including the Verify checklist.`,
     'Never ask me to paste a key into this chat. Use environment variables.',
   ].join(' ')

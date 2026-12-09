@@ -6,7 +6,7 @@ The promise: customer names, emails, phone numbers and street addresses never en
 
 A daily Shopify sync fetches only the orders changed since the last one. To rebuild the days an edited order touches, and still count new versus returning customers right, the CLI keeps two tables: `shopify_order_state` (per order: a scrambled order id, a scrambled customer id or none for a guest, the day, net, discounts, cancelled, when it last changed) and `shopify_customer_first` (per customer: the scrambled id, the first order's day and month).
 
-- The scrambled id is HMAC-SHA256 of Shopify's id with a random key made for that one store. The key is kept outside the database: this machine's keychain (`shopify-customer-key`), the Cosmic AI app's keychain, or Cosmic Cloud's encrypted secrets, and is handed to the CLI as `LIFECYCLE_SHOPIFY_CUSTOMER_KEY`. Without the key the ids cannot be turned back into Shopify ids, and two stores' ids never match.
+- The scrambled id is HMAC-SHA256 of Shopify's id with a random key made for that one store. The key is kept outside the database: this machine's keychain (`shopify-customer-key`), the Starstead AI app's keychain, or Starstead Cloud's encrypted secrets, and is handed to the CLI as `LIFECYCLE_SHOPIFY_CUSTOMER_KEY`. Without the key the ids cannot be turned back into Shopify ids, and two stores' ids never match.
 - The raw Shopify ids and the key never land in the database or a log. `meta_shopify_sync` keeps a check value (an HMAC of a fixed text) so a sync can tell whether it holds the same key; the key cannot be worked out from it.
 - No name, email, phone or address is asked for. A query that would return a scrambled id is refused with `personal_column`; `count(*)` is allowed.
 - `lifecycle disconnect shopify` deletes the key and both tables, even when the totals are kept.
@@ -66,7 +66,7 @@ lifecycle warehouse schema --format json
 { "src_zendesk.users": [ { "column": "name", "type": "VARCHAR", "personal": true, "freeText": false } ] }
 ```
 
-`lifecycle schema --cloud` adds `personal` to every column Cosmic Cloud returns: Cloud's own flag when it sends one, else what this list says about the name.
+`lifecycle schema --cloud` adds `personal` to every column Starstead Cloud returns: Cloud's own flag when it sends one, else what this list says about the name.
 
 A warehouse loaded by 0.13.2 has no personal columns, because the loader drops the fields before the table is made. `personal: true` shows up only in a warehouse an older version filled, or for a source connected with `--keep-personal-data`.
 

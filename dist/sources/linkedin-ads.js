@@ -105,7 +105,7 @@ function explain(e) {
         if (e.status === 429)
             throw new CliError('LinkedIn is rate limiting this app.', 'Wait a few minutes, then run cosmic sync --only linkedin-ads again.', 'rate_limited');
         if (e.status === 426)
-            throw new CliError(`LinkedIn no longer accepts Marketing API version ${API_VERSION}.`, 'Update Cosmic Lifecycle, then run cosmic sync --only linkedin-ads again.', 'linkedin_ads_error');
+            throw new CliError(`LinkedIn no longer accepts Marketing API version ${API_VERSION}.`, 'Update Starstead Lifecycle, then run cosmic sync --only linkedin-ads again.', 'linkedin_ads_error');
         throw new CliError(`LinkedIn answered with status ${e.status}${detail}`, 'Run the command again, then cosmic doctor.', 'linkedin_ads_error');
     }
     throw e;

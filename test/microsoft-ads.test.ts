@@ -82,7 +82,7 @@ describe('report files and rows', () => {
     expect(csvRows('')).toEqual([])
   })
   it('opens the zipped report and maps every column', () => {
-    const rows = csvRows(unzipFirst(zip('Cosmic.csv', reportCsv())))
+    const rows = csvRows(unzipFirst(zip('Starstead.csv', reportCsv())))
     expect(rows).toHaveLength(4)
     expect(toDaily(rows, '180012345')).toEqual([
       { date: '2026-11-22', accountId: '180012345', campaignId: '501', campaignName: 'Brand, exact', spend: 25.12, impressions: 900, clicks: 40, conversions: 3.5, conversionValue: 412.35, currency: 'USD' },

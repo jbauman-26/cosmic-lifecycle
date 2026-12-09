@@ -104,7 +104,7 @@ export function listRuns(limit = 20) {
         .slice(0, limit)
         .map(({ id, tool, status, startedAt }) => ({ id, tool, status, startedAt }));
 }
-// What Cosmic Cloud keeps about a run: when it ran, what was asked, how it ended and what it cost.
+// What Starstead Cloud keeps about a run: when it ran, what was asked, how it ended and what it cost.
 // The output and the error text stay on this machine, because a scraper's output can hold personal data.
 // Anything in the input that looks like an email address is removed before it leaves.
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/g;

@@ -67,7 +67,7 @@ export async function tableFreshness(query, tool, schema, tables, maxDays, now =
     return out;
 }
 const ago = (h) => (h < 1 ? 'less than an hour ago' : h < 48 ? `${Math.round(h)} hours ago` : `${Math.floor(h / 24)} days ago`);
-export const FRESHNESS_ONLY = 'Freshness only: Cosmic checks when the loader last wrote these tables, not whether their numbers are right. They are not reconciled against any other source.';
+export const FRESHNESS_ONLY = 'Freshness only: Starstead checks when the loader last wrote these tables, not whether their numbers are right. They are not reconciled against any other source.';
 /** The trust line for answers from these tables. It never says "passed". */
 export function freshnessTrust(schema, fresh, maxDays) {
     const stale = fresh.filter((f) => f.status === 'stale');

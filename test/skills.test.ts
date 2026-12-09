@@ -3,7 +3,8 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ensureRegistry, validateRegistry } from '../src/registry.js'
-import { skillsStatus, syncSkills, targetDir, uninstallSkills } from '../src/skills.js'
+import { accountSkillFiles, skillsStatus, syncSkills, targetDir, uninstallSkills } from '../src/skills.js'
+import type { CloudSkill } from '../src/cloud.js'
 
 let tmp: string
 const realHome = process.env.HOME
@@ -47,7 +48,7 @@ describe('skills sync', () => {
     // Still treated as edited on the next run, so it stays kept.
     expect(syncSkills(reg(), { targets: ['claude'] })[0]!.kept).toEqual(['SKILL.md'])
     syncSkills(reg(), { targets: ['claude'], force: true })
-    expect(readFileSync(p, 'utf8')).toMatch(/Cosmic Lifecycle/)
+    expect(readFileSync(p, 'utf8')).toMatch(/Starstead Lifecycle/)
   })
 
   it('does not overwrite a skill folder it never wrote', () => {
@@ -73,6 +74,19 @@ describe('skills sync', () => {
     const [r] = syncSkills(reg(), { targets: ['claude'], dryRun: true })
     expect(r!.written.length).toBeGreaterThan(0)
     expect(existsSync(dir())).toBe(false)
+  })
+})
+
+// Store skills come from Starstead Cloud, so their file paths are untrusted input.
+describe('store skill file paths', () => {
+  it('skips a skill whose file argument leaves its folder', () => {
+    const files = (path: string): CloudSkill[] => [{ slug: 'safe', files: [{ path, content: 'x' }] }]
+    for (const path of ['../escape.md', 'a/../../escape.md', '/etc/passwd', 'C:/x.md', 'a\\..\\x.md', '']) {
+      const r = accountSkillFiles(files(path))
+      expect(r.installed, path).toEqual([])
+      expect(r.skipped, path).toEqual(['safe'])
+    }
+    expect(accountSkillFiles(files('notes/SKILL.md'))).toMatchObject({ installed: ['safe'], skipped: [] })
   })
 })
 
