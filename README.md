@@ -327,7 +327,7 @@ Every command by the job it does: [docs/COMMANDS.md](docs/COMMANDS.md).
 | Pro | $39 a month, 14-day trial | One hosted workspace: checks re-run daily on Starstead Cloud, an alert when a number becomes unreliable, and a shared history of briefs and evidence |
 | Agency | $99 a month for 5 client workspaces, plus $19 for each extra active client, 14-day trial | Pro for each client, team access, and one view of which clients need attention |
 
-The hosted Pro and Agency features are being built now. Join the early access list at [starstead.ai/cli](https://starstead.ai/cli#waitlist); nobody is charged until they work end to end.
+The hosted Pro and Agency features are being built now. Join the early access list at [starstead.ai/cli](https://starstead.ai/cli#waitlist); nobody is charged until they work end to end. The design for starting one cloud-computer job from this CLI is [docs/design/cli-cloud-handoff.md](docs/design/cli-cloud-handoff.md). That command is not built yet.
 
 ## Starstead Cloud
 
