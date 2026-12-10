@@ -55,10 +55,11 @@ describe('win ledger v1', { timeout: 60_000 }, () => {
   it('loads the Northwind fixture with method labels, the weaker before and after label, and holdout first', () => {
     const raw = fixture()
     expect(raw.note).toMatch(/not from a business/i)
-    expect(raw.wins.map((w) => w.method)).toEqual(['before_after', 'holdout'])
+    expect(raw.wins.map((w) => w.method)).toEqual(['before_after', 'holdout', 'before_after'])
     const listed = listedFixture()
-    expect(listed.map((w) => w.method)).toEqual(['holdout', 'before_after'])
-    expect(listed.map((w) => w.id)).toEqual(['nw-holdout', 'nw-before-after'])
+    expect(listed.map((w) => w.method)).toEqual(['holdout', 'before_after', 'before_after'])
+    expect(listed.map((w) => w.id)).toEqual(['nw-holdout', 'nw-before-after', 'nw-held-margin'])
+    expect(listed.map((w) => w.status)).toEqual(['recorded', 'recorded', 'held'])
     expect(listed[0]!.evidence_label).toBe(HOLDOUT_LABEL)
     expect(listed[0]!.evidence_label).toBe('Holdout')
     expect(listed[1]!.evidence_label).toBe(BEFORE_AFTER_LABEL)
@@ -220,6 +221,152 @@ describe('win ledger v1', { timeout: 60_000 }, () => {
     expect(list.wins[0]!.result.source).toMatch(/Northwind fixture/)
   })
 
+  it('records a held margin with its reason, window, and before and after, and does not list it as a win', () => {
+    const listed = listedFixture()
+    const held = listed.find((w) => w.id === 'nw-held-margin')
+    expect(held).toMatchObject({
+      status: 'held',
+      held_reason: 'handling fee reads 0.00 on orders that normally carry one',
+      method: 'before_after',
+      evidence_label: BEFORE_AFTER_LABEL,
+      metric: 'margin',
+      example: true,
+      window: { start: '2026-01-01', end: '2026-01-14' },
+      result: { value: 11, unit: 'percent', source: 'Northwind fixture, period after the change, margin percent' },
+      comparison: { label: 'before', value: 14, unit: 'percent', source: 'Northwind fixture, period before the change, margin percent' },
+    })
+    const text = formatWins(listed)
+    expect(text).toContain('Held')
+    expect(text).toContain('handling fee reads 0.00 on orders that normally carry one')
+    expect(text).toContain('Window: 2026-01-01 to 2026-01-14.')
+    expect(text).toContain('Source: Northwind fixture, period after the change, margin percent.')
+    expect(text).toContain('Source: Northwind fixture, period before the change, margin percent.')
+    expect(text.indexOf('[nw-holdout]')).toBeLessThan(text.indexOf('[nw-held-margin]'))
+    expect(text.indexOf('[nw-before-after]')).toBeLessThan(text.indexOf('[nw-held-margin]'))
+    expect(text).not.toMatch(BANNED)
+
+    const recorded = addWin({
+      change: 'Northwind browse campaign send time',
+      kind: 'campaign',
+      method: 'before_after',
+      metric: 'orders',
+      value: 18,
+      unit: 'count',
+      source: 'Northwind fixture, period after the change, order count',
+      compareLabel: 'before',
+      compareValue: 12,
+      compareUnit: 'count',
+      compareSource: 'Northwind fixture, period before the change, order count',
+      windowStart: '2026-02-01',
+      windowEnd: '2026-02-14',
+      example: true,
+    })
+    const heldHoldout = addWin({
+      change: 'Northwind welcome flow subject line held',
+      kind: 'flow',
+      method: 'holdout',
+      metric: 'margin',
+      value: 9,
+      unit: 'percent',
+      source: 'Northwind fixture, holdout group, margin percent',
+      compareLabel: 'control',
+      compareValue: 12,
+      compareUnit: 'percent',
+      compareSource: 'Northwind fixture, control group, margin percent',
+      held: true,
+      heldReason: 'VAT input missing',
+      windowStart: '2026-03-01',
+      windowEnd: '2026-03-14',
+      example: true,
+      recordedAt: '2026-01-01T00:00:00.000Z',
+    })
+    expect(recorded.status).toBe('recorded')
+    expect(recorded.held_reason).toBeNull()
+    expect(recorded.window).toEqual({ start: '2026-02-01', end: '2026-02-14' })
+    expect(heldHoldout.status).toBe('held')
+    expect(heldHoldout.held_reason).toBe('VAT input missing')
+    const order = listWins().map((w) => w.id)
+    expect(order.indexOf(recorded.id)).toBeLessThan(order.indexOf(heldHoldout.id))
+    const listedText = formatWins(listWins())
+    expect(listedText).toContain('Held')
+    expect(listedText).toContain('VAT input missing')
+    expect(listedText).toContain('Window: 2026-03-01 to 2026-03-14.')
+  })
+
+  it('refuses a held row with no reason and a recorded row that carries a held reason', () => {
+    expect(() => addWin({
+      change: 'Northwind handling fee on the welcome flow',
+      kind: 'fix',
+      method: 'before_after',
+      metric: 'margin',
+      value: 11,
+      unit: 'percent',
+      source: 'Northwind fixture, period after the change, margin percent',
+      held: true,
+      example: true,
+    })).toThrow(/reason/)
+    expect(() => addWin({
+      change: 'Northwind handling fee on the welcome flow',
+      kind: 'fix',
+      method: 'before_after',
+      metric: 'margin',
+      value: 11,
+      unit: 'percent',
+      source: 'Northwind fixture, period after the change, margin percent',
+      heldReason: 'VAT input missing',
+      example: true,
+    })).toThrow(/recorded/)
+    expect(listWins()).toEqual([])
+    const raw = fixture().wins.find((w) => w.id === 'nw-held-margin')!
+    expect(() => ingestWin({ ...raw, held_reason: '   ' })).toThrow(/reason/)
+    expect(() => ingestWin({ ...raw, status: 'recorded', held_reason: 'VAT input missing' })).toThrow(/recorded/)
+    expect(() => ingestWin({ ...fixture().wins[1]!, window: { start: '2026-02-31', end: '2026-03-01' } })).toThrow(/date/)
+    expect(() => ingestWin({ ...fixture().wins[1]!, window: { start: '2026-03-14', end: '2026-03-01' } })).toThrow(/end/)
+  })
+
+  it('lists a held margin from the CLI and MCP with status, reason and window after recorded wins', async () => {
+    const env = {
+      ...process.env,
+      LIFECYCLE_HOME: home,
+      LIFECYCLE_NO_KEYCHAIN: '1',
+      LIFECYCLE_NO_UPDATE_CHECK: '1',
+      LIFECYCLE_WORKSPACE: '',
+    }
+    const cosmic = (args: string[]) => spawnSync(process.execPath, [TSX, join('src', 'cli.ts'), ...args], { encoding: 'utf8', env })
+    const heldFlags = ['wins', 'add', 'Northwind handling fee on the welcome flow', '--kind', 'fix', '--method', 'before_after', '--metric', 'margin', '--value', '11', '--unit', 'percent', '--source', 'Northwind fixture, period after the change, margin percent', '--compare-label', 'before', '--compare-value', '14', '--compare-unit', 'percent', '--compare-source', 'Northwind fixture, period before the change, margin percent', '--window-start', '2026-01-01', '--window-end', '2026-01-14', '--held', '--example']
+    const noReason = cosmic(heldFlags)
+    expect(noReason.status).toBe(1)
+    expect(noReason.stderr).toMatch(/reason/)
+    const withReasonOnRecorded = cosmic(['wins', 'add', 'Northwind handling fee on the welcome flow', '--kind', 'fix', '--method', 'before_after', '--metric', 'margin', '--value', '11', '--unit', 'percent', '--source', 'Northwind fixture, period after the change, margin percent', '--held-reason', 'VAT input missing', '--example'])
+    expect(withReasonOnRecorded.status).toBe(1)
+    expect(withReasonOnRecorded.stderr).toMatch(/recorded/)
+
+    expect(cosmic(['wins', 'add', 'Northwind browse campaign send time', '--kind', 'campaign', '--method', 'before_after', '--metric', 'orders', '--value', '18', '--unit', 'count', '--source', 'Northwind fixture, period after the change, order count', '--compare-label', 'before', '--compare-value', '12', '--compare-unit', 'count', '--compare-source', 'Northwind fixture, period before the change, order count', '--window-start', '2026-02-01', '--window-end', '2026-02-14', '--example']).status).toBe(0)
+    expect(cosmic([...heldFlags, '--held-reason', 'handling fee reads 0.00 on orders that normally carry one']).status).toBe(0)
+
+    const text = cosmic(['wins', 'list'])
+    expect(text.status).toBe(0)
+    expect(text.stdout).toContain('Held')
+    expect(text.stdout).toContain('handling fee reads 0.00 on orders that normally carry one')
+    expect(text.stdout).toContain('Window: 2026-01-01 to 2026-01-14.')
+    expect(text.stdout.indexOf('Northwind browse campaign send time')).toBeLessThan(text.stdout.indexOf('Northwind handling fee on the welcome flow'))
+    const json = JSON.parse(cosmic(['--format', 'json', 'wins', 'list']).stdout) as { wins: { status: string; held_reason: string | null; window: { start: string; end: string } | null; method: string }[] }
+    expect(json.wins.map((w) => w.status)).toEqual(['recorded', 'held'])
+    expect(json.wins[1]!.held_reason).toBe('handling fee reads 0.00 on orders that normally carry one')
+    expect(json.wins[1]!.window).toEqual({ start: '2026-01-01', end: '2026-01-14' })
+    expect(json.wins[0]!.held_reason).toBeNull()
+    expect(json.wins[0]!.window).toEqual({ start: '2026-02-01', end: '2026-02-14' })
+
+    const [c, s] = InMemoryTransport.createLinkedPair()
+    await buildMcpServer(db).connect(s)
+    const client = new Client({ name: 'test', version: '0' })
+    await client.connect(c)
+    const list = JSON.parse(((await client.callTool({ name: 'list_wins', arguments: {} })) as { content: { text: string }[] }).content[0]!.text) as { wins: { status: string; held_reason: string | null; window: { start: string; end: string } | null }[] }
+    expect(list.wins.map((w) => w.status)).toEqual(['recorded', 'held'])
+    expect(list.wins[1]!.held_reason).toMatch(/handling fee reads 0.00/)
+    expect(list.wins[1]!.window).toEqual({ start: '2026-01-01', end: '2026-01-14' })
+  })
+
   it('keeps the design doc and new copy free of banned wording', () => {
     const doc = readFileSync('docs/design/win-ledger-v1.md', 'utf8')
     expect(doc).toContain('cosmic wins list')
@@ -230,6 +377,10 @@ describe('win ledger v1', { timeout: 60_000 }, () => {
     expect(doc).toMatch(/out of scope/i)
     expect(doc).toMatch(/UNCONFIRMED/)
     expect(doc).toMatch(/evidence_strength/)
+    expect(doc).toMatch(/held_reason/)
+    expect(doc).toMatch(/Held rows are listed after recorded rows/)
+    expect(doc).toContain('The skeleton records the held state and the reason it is given. It does not compute that check.')
+    expect(doc).toMatch(/UNCONFIRMED: whether the CLI reads fee, shipping, handling and VAT/)
     for (const f of ['docs/design/win-ledger-v1.md', FIXTURE]) {
       expect(readFileSync(f, 'utf8'), f).not.toMatch(BANNED)
     }

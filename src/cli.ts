@@ -1395,7 +1395,7 @@ notes.command('remove').argument('<id>').description('Remove a note by its id').
 // Win ledger v1. Same workspace file pattern as notes: wins.json beside notes.json, never a source.
 // Holdout sorts first. Before and after is stored and always labeled as weaker evidence.
 const wins = program.command('wins').description('A record of each change (a flow, a campaign, a fix) and its measured result. Each result has an evidence method. Holdout is listed first. Before and after is weaker evidence than a holdout. Stored in this workspace only. Sources are never written')
-wins.command('list').description('List recorded wins. Holdout comes first. Before and after is labeled as weaker evidence').action(run(async () => {
+wins.command('list').description('List recorded wins, then held rows. Holdout comes first among wins. Before and after is labeled as weaker evidence. A held row is not a win').action(run(async () => {
   const all = listWins()
   emit(format(), { rule: WINS_RULE, wins: all }, () => (all.length ? `${WINS_RULE}\n\n${formatWins(all)}` : 'No wins yet. Add one: cosmic wins add "Welcome flow subject" --kind flow --method holdout --metric orders --value 1 --unit count --source "the table and window the count came from"'))
 }))
@@ -1410,6 +1410,10 @@ wins.command('add').argument('<change...>').description('Record one change and i
   .option('--compare-value <number>', 'the comparison number')
   .option('--compare-unit <unit>', 'count, percent or ratio. Defaults to the result unit')
   .option('--compare-source <text>', 'where the comparison number came from')
+  .option('--window-start <date>', 'window start, YYYY-MM-DD')
+  .option('--window-end <date>', 'window end, YYYY-MM-DD')
+  .option('--held', 'record the row as held, not as a win. Requires --held-reason')
+  .option('--held-reason <text>', 'why the row is held. Refused on a recorded row')
   .option('--example', 'mark the row as an example that is not from a business')
   .action(run(async (words: string[], opts) => {
     const win = addWin({
@@ -1424,9 +1428,14 @@ wins.command('add').argument('<change...>').description('Record one change and i
       compareValue: opts.compareValue,
       compareUnit: opts.compareUnit,
       compareSource: opts.compareSource,
+      windowStart: opts.windowStart,
+      windowEnd: opts.windowEnd,
+      held: opts.held === true,
+      heldReason: opts.heldReason,
       example: opts.example === true,
     })
-    emit(format(), win, () => `Added win ${win.id}.\n${formatWins([win])}`)
+    const lead = win.status === 'held' ? `Recorded a held row ${win.id}.` : `Added win ${win.id}.`
+    emit(format(), win, () => `${lead}\n${formatWins([win])}`)
   }))
 
 program.command('mcp').description('Start the read-only MCP server').action(run(startMcp))

@@ -479,7 +479,7 @@ cosmic metrics delete NAME
 cosmic metrics run NAME... --all-stores|--stores A,B --currency USD [--rate-date DATE] [--rate EUR=0.91]
 cosmic costs show|set KEY VALUE|products CSV [--fallback PCT]|sync
 cosmic wins list
-cosmic wins add CHANGE --kind flow|campaign|fix --method holdout|before_after --metric NAME --value N --unit count|percent|ratio --source TEXT [--compare-label TEXT --compare-value N --compare-unit UNIT --compare-source TEXT] [--example]
+cosmic wins add CHANGE --kind flow|campaign|fix --method holdout|before_after --metric NAME --value N --unit count|percent|ratio --source TEXT [--compare-label TEXT --compare-value N --compare-unit UNIT --compare-source TEXT] [--window-start YYYY-MM-DD --window-end YYYY-MM-DD] [--held --held-reason TEXT] [--example]
 cosmic sources list [--cloud]|catalog [--type TYPE]|import NAME --csv FILE [--date-column NAME]
 cosmic tools catalog [--query TEXT]|providers|run TOOL [--input JSON] [--wait] [--timeout SECONDS] [--out FILE]|get RUN [--out FILE]|abort RUN|runs
 cosmic exec [--yes] -- COMMAND [ARGS]   (the command gets every saved key; scripts and agents need --yes)

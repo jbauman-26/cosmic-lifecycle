@@ -9,12 +9,12 @@ const EXAMPLE_LINE = 'EXAMPLE. These numbers show what each check does. They are
 // and the measured result, with the evidence method. The file lives in this workspace
 // only, next to notes.json. Nothing here writes to a source.
 //
-// evidence_strength is higher for a holdout than for before and after, and list order
-// follows that number, so a holdout is always shown before a before and after row.
-// Before and after stays in the ledger. It is always labeled as weaker evidence.
+// evidence_strength is higher for a holdout than for before and after. Recorded rows
+// are listed first, holdout before before and after. Held rows come after every
+// recorded row, with their reason, and are not wins. Before and after stays weaker evidence.
 export const HOLDOUT_LABEL = 'Holdout';
 export const BEFORE_AFTER_LABEL = 'Before and after, weaker evidence than a holdout';
-export const WINS_RULE = 'Holdout is stronger evidence than before and after, and it is listed first. Before and after is weaker evidence than a holdout. Every number names the source it came from. These records do not change a source.';
+export const WINS_RULE = 'Holdout is stronger evidence than before and after, and it is listed first. Before and after is weaker evidence than a holdout. Every number names the source it came from. These records do not change a source. A held row is not a win. Held rows are listed after recorded rows, with the reason.';
 const NEXT_ADD = 'cosmic wins add "Welcome flow subject" --kind flow --method holdout --metric orders --value 1 --unit count --source "the table and window the count came from"';
 const MAX_WINS = 200;
 const bad = (message, next = NEXT_ADD) => new CliError(message, next, 'bad_value');
@@ -91,6 +91,61 @@ function parseId(id) {
         throw bad('A win id is 1 to 40 lowercase letters, numbers and dashes.', 'cosmic wins list');
     return id;
 }
+function parseStatus(status, reason) {
+    const text = (reason ?? '').replace(/\s+/g, ' ').trim();
+    const named = status ?? 'recorded';
+    if (named === 'recorded') {
+        if (text)
+            throw bad('A recorded row must not carry a held reason.');
+        return { status: 'recorded', held_reason: null };
+    }
+    if (named === 'held') {
+        if (!text)
+            throw bad('A held row needs a reason.');
+        if (text.length > 300)
+            throw bad('A held reason is at most 300 characters.');
+        return { status: 'held', held_reason: text };
+    }
+    throw bad('A row status is recorded or held.');
+}
+function parseDay(value, what) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+    if (!match)
+        throw bad(`${what} must be a date YYYY-MM-DD.`);
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const utc = new Date(Date.UTC(year, month - 1, day));
+    if (utc.getUTCFullYear() !== year || utc.getUTCMonth() !== month - 1 || utc.getUTCDate() !== day)
+        throw bad(`${what} is not a real date.`);
+    return `${match[1]}-${match[2]}-${match[3]}`;
+}
+function parseWindow(raw) {
+    if (raw == null)
+        return null;
+    const start = (raw.start ?? '').trim();
+    const end = (raw.end ?? '').trim();
+    if (!start && !end)
+        return null;
+    if (!start || !end)
+        throw bad('A window needs a start date and an end date.');
+    const window = { start: parseDay(start, 'Window start'), end: parseDay(end, 'Window end') };
+    if (window.end < window.start)
+        throw bad('A window end must be on or after its start.');
+    return window;
+}
+function statusRank(status) {
+    switch (status) {
+        case 'recorded':
+            return 0;
+        case 'held':
+            return 1;
+        default: {
+            const unexpected = status;
+            throw bad(`A row status is recorded or held. Got ${String(unexpected)}.`);
+        }
+    }
+}
 export function ingestWin(raw) {
     const method = parseMethod(raw.method);
     const evidence = evidenceOf(method);
@@ -107,6 +162,7 @@ export function ingestWin(raw) {
         throw bad('A comparison needs a short label, such as control or before.');
     if (comparison && comparison.label.length > 40)
         throw bad('A comparison label is at most 40 characters.');
+    const rowStatus = parseStatus(raw.status, raw.held_reason);
     return {
         id: parseId(raw.id),
         change: parseChange(raw.change),
@@ -115,6 +171,9 @@ export function ingestWin(raw) {
         evidence_strength: evidence.evidence_strength,
         evidence_label: evidence.evidence_label,
         metric: parseMetric(raw.metric),
+        status: rowStatus.status,
+        held_reason: rowStatus.held_reason,
+        window: parseWindow(raw.window),
         example: raw.example === true,
         recorded_at: parseWhen(raw.recorded_at),
         result: {
@@ -126,7 +185,7 @@ export function ingestWin(raw) {
     };
 }
 export function sortWins(wins) {
-    return [...wins].sort((a, b) => b.evidence_strength - a.evidence_strength || (a.recorded_at < b.recorded_at ? 1 : a.recorded_at > b.recorded_at ? -1 : (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
+    return [...wins].sort((a, b) => statusRank(a.status) - statusRank(b.status) || b.evidence_strength - a.evidence_strength || (a.recorded_at < b.recorded_at ? 1 : a.recorded_at > b.recorded_at ? -1 : (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
 }
 function readStored() {
     const p = winsPath();
@@ -180,6 +239,9 @@ export function addWin(input) {
             source: input.source,
         },
         comparison: comparisonFrom(input),
+        status: input.held ? 'held' : 'recorded',
+        held_reason: input.heldReason,
+        window: input.windowStart || input.windowEnd ? { start: input.windowStart, end: input.windowEnd } : null,
     });
     const wins = readStored();
     const same = wins.find((w) => w.change.toLowerCase() === win.change.toLowerCase() && w.method === win.method && w.metric === win.metric);
@@ -190,16 +252,32 @@ export function addWin(input) {
     writeWins([...wins, win]);
     return win;
 }
+function formatOne(w) {
+    const lines = [
+        w.status === 'held'
+            ? `[${w.id}] Held. ${w.evidence_label}. ${w.kind}: ${w.change}`
+            : `[${w.id}] ${w.evidence_label}. ${w.kind}: ${w.change}`,
+        w.method === 'before_after'
+            ? `  after, ${w.metric}: ${w.result.value} ${w.result.unit}. Source: ${w.result.source}.`
+            : `  ${w.metric}: ${w.result.value} ${w.result.unit}. Source: ${w.result.source}.`,
+    ];
+    if (w.comparison)
+        lines.push(`  ${w.comparison.label}: ${w.comparison.value} ${w.comparison.unit}. Source: ${w.comparison.source}.`);
+    if (w.window)
+        lines.push(`  Window: ${w.window.start} to ${w.window.end}.`);
+    if (w.status === 'held' && w.held_reason)
+        lines.push(`  Reason: ${w.held_reason}.`);
+    if (w.example)
+        lines.push(`  ${EXAMPLE_LINE}`);
+    return lines.join('\n');
+}
 export function formatWins(wins) {
-    return wins.map((w) => {
-        const lines = [
-            `[${w.id}] ${w.evidence_label}. ${w.kind}: ${w.change}`,
-            `  ${w.metric}: ${w.result.value} ${w.result.unit}. Source: ${w.result.source}.`,
-        ];
-        if (w.comparison)
-            lines.push(`  ${w.comparison.label}: ${w.comparison.value} ${w.comparison.unit}. Source: ${w.comparison.source}.`);
-        if (w.example)
-            lines.push(`  ${EXAMPLE_LINE}`);
-        return lines.join('\n');
-    }).join('\n\n');
+    const recorded = wins.filter((w) => w.status === 'recorded');
+    const held = wins.filter((w) => w.status === 'held');
+    const parts = [];
+    if (recorded.length)
+        parts.push(recorded.map(formatOne).join('\n\n'));
+    if (held.length)
+        parts.push(['Held', held.map(formatOne).join('\n\n')].join('\n\n'));
+    return parts.join('\n\n');
 }
