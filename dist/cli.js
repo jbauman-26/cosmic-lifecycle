@@ -52,6 +52,7 @@ import { defaultDays, metricCandidates } from './metrics.js';
 import { recordCustomQuery } from './query.js';
 import { basename, join, resolve } from 'node:path';
 import { addNote, notesFor, NOTES_RULE, readNotes, removeNote } from './notes.js';
+import { addWin, formatWins, listWins, WINS_RULE } from './wins.js';
 import { checkSettings, lastLoaded, loadCharges, loadOrders, pipelineQuery } from './pipeline.js';
 import { syncFromPipeline } from './pipeline-sync.js';
 import { spawnSync } from 'node:child_process';
@@ -1459,6 +1460,42 @@ notes.command('remove').argument('<id>').description('Remove a note by its id').
     const n = removeNote(id);
     emit(format(), n, () => `Removed note ${n.id}: ${n.text}`);
 }));
+// Win ledger v1. Same workspace file pattern as notes: wins.json beside notes.json, never a source.
+// Holdout sorts first. Before and after is stored and always labeled as weaker evidence.
+const wins = program.command('wins').description('A record of each change (a flow, a campaign, a fix) and its measured result. Each result has an evidence method. Holdout is listed first. Before and after is weaker evidence than a holdout. Stored in this workspace only. Sources are never written');
+wins.command('list').description('List recorded wins. Holdout comes first. Before and after is labeled as weaker evidence').action(run(async () => {
+    const all = listWins();
+    emit(format(), { rule: WINS_RULE, wins: all }, () => (all.length ? `${WINS_RULE}\n\n${formatWins(all)}` : 'No wins yet. Add one: cosmic wins add "Welcome flow subject" --kind flow --method holdout --metric orders --value 1 --unit count --source "the table and window the count came from"'));
+}));
+wins.command('add').argument('<change...>').description('Record one change and its measured result. A win with no method is refused. Every number needs a source saying where it came from')
+    .option('--kind <kind>', 'flow, campaign or fix')
+    .option('--method <method>', 'holdout or before_after')
+    .option('--metric <name>', 'what was counted, such as orders')
+    .option('--value <number>', 'the result')
+    .option('--unit <unit>', 'count, percent or ratio')
+    .option('--source <text>', 'where the result number came from')
+    .option('--compare-label <text>', 'control for a holdout, or before for a before and after')
+    .option('--compare-value <number>', 'the comparison number')
+    .option('--compare-unit <unit>', 'count, percent or ratio. Defaults to the result unit')
+    .option('--compare-source <text>', 'where the comparison number came from')
+    .option('--example', 'mark the row as an example that is not from a business')
+    .action(run(async (words, opts) => {
+    const win = addWin({
+        change: words.join(' '),
+        kind: opts.kind,
+        method: opts.method,
+        metric: opts.metric,
+        value: opts.value,
+        unit: opts.unit,
+        source: opts.source,
+        compareLabel: opts.compareLabel,
+        compareValue: opts.compareValue,
+        compareUnit: opts.compareUnit,
+        compareSource: opts.compareSource,
+        example: opts.example === true,
+    });
+    emit(format(), win, () => `Added win ${win.id}.\n${formatWins([win])}`);
+}));
 program.command('mcp').description('Start the read-only MCP server').action(run(startMcp));
 program.command('deploy').description('Run the daily sync from your own GitHub account')
     .option('--repo <owner/name>', 'private repo to create. Defaults to the deploy.repo setting')
@@ -2032,7 +2069,7 @@ program.command('docs').argument('[topic]', `one of: ${Object.keys(DOCS).join(',
 }));
 // FU-10: a group typed alone, such as cosmic cloud, shows its commands and exits 0. A mistyped one still fails.
 // sources is left out: cosmic sources runs sources list.
-for (const g of [cloud, workspaceCmd, connect, clickhouse, metrics, costs, report, segments, kits, skills, notes, jobs, configCmd, secretsCmd, tools, files, warehouse]) {
+for (const g of [cloud, workspaceCmd, connect, clickhouse, metrics, costs, report, segments, kits, skills, notes, wins, jobs, configCmd, secretsCmd, tools, files, warehouse]) {
     g.allowExcessArguments().action(run(async (_opts, cmd) => {
         if (cmd.args.length)
             throw new CliError(`Unknown ${g.name()} command: ${cmd.args[0]}.`, `cosmic ${g.name()} --help`, 'bad_value');

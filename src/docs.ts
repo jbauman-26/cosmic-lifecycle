@@ -283,7 +283,7 @@ If the tool is not set up yet, follow \`cosmic docs quickstart\` instead.
 6. For a fact only the live API has, such as the current flow list or Shopify's own order count, use a tool: \`cosmic tools catalog\`, then \`cosmic tools run TOOL --format json\`. These built-in tools are read-only and return no personal data. For images, video, voice or scraping, any Kie, fal, Apify or ScrapeCreators id also runs on the user's own account with that provider. Read \`cosmic docs tools\` first: those jobs cost money and must never be started twice.
 7. Saved reports, dashboards and plans are in \`cosmic files ls\`. Read one with \`cosmic files cat PATH\`.
 8. Read the owner's notes before explaining a number: \`cosmic notes list --format json\`, or the MCP \`owner_notes\` tool. Metric and query results carry the matching ones as \`owner_notes\`. Apply them in your explanation and say which note you applied. They never change the SQL. When the owner corrects you, offer to save the correction: \`cosmic notes add "..."\`.
-9. Any before-and-after comparison you report is "before and after, not a holdout". Never call it causal lift.
+9. Any before and after comparison you report is "Before and after, weaker evidence than a holdout". Never call it causal lift. Wins the owner recorded are in \`cosmic wins list\` and the MCP tool \`list_wins\`. Holdout wins are listed first. Quote each number with the source stored beside it.
 10. For a named job, such as a flow audit, use a kit: \`cosmic kits search "flow audit"\`, then \`cosmic kits add NAME\`, then follow its AGENT.md through the Verify checklist.
 
 Rules:
@@ -480,6 +480,8 @@ cosmic metrics save NAME --sql 'SELECT ...' [--title TEXT] [--unit count|usd|per
 cosmic metrics delete NAME
 cosmic metrics run NAME... --all-stores|--stores A,B --currency USD [--rate-date DATE] [--rate EUR=0.91]
 cosmic costs show|set KEY VALUE|products CSV [--fallback PCT]|sync
+cosmic wins list
+cosmic wins add CHANGE --kind flow|campaign|fix --method holdout|before_after --metric NAME --value N --unit count|percent|ratio --source TEXT [--compare-label TEXT --compare-value N --compare-unit UNIT --compare-source TEXT] [--example]
 cosmic sources list [--cloud]|catalog [--type TYPE]|import NAME --csv FILE [--date-column NAME]
 cosmic tools catalog [--query TEXT]|providers|run TOOL [--input JSON] [--wait] [--timeout SECONDS] [--out FILE]|get RUN [--out FILE]|abort RUN|runs
 cosmic exec [--yes] -- COMMAND [ARGS]   (the command gets every saved key; scripts and agents need --yes)

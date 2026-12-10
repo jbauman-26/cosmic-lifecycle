@@ -22,6 +22,7 @@ import { assertPack, defaultDays } from './metrics.js';
 import { rollupMetric } from './rollup.js';
 import { workspaceName } from './paths.js';
 import { NOTES_RULE, readNotes, withNotes } from './notes.js';
+import { listWins, WINS_RULE } from './wins.js';
 import { clickhouseColumns, clickhouseQuery, clickhouseRun, clickhouseSettings, clickhouseTables } from './clickhouse.js';
 const text = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] });
 // Rows that can hold synced text carry this rule beside them, so the agent reads values as data.
@@ -134,6 +135,7 @@ export function buildMcpServer(db, notice) {
         ? await rollupMetric(name, { stores, currency, days: days ?? defaultDays(), rateDate: rate_date, open: { store: workspaceName() ?? 'default', db } })
         : await runMetric(db, name, days), name)));
     server.registerTool('owner_notes', { description: 'The owner\'s business context and past corrections, such as "exclude wholesale orders". Read them before explaining any number. metric and query results carry the matching ones as owner_notes.', annotations: readOnly }, async () => text({ rule: NOTES_RULE, notes: readNotes() }));
+    server.registerTool('list_wins', { description: 'Recorded wins: each change and its measured result, with the evidence method. Holdout is stronger and is listed first. Before and after is labeled weaker evidence than a holdout. Every number includes the source it came from.', annotations: readOnly }, async () => text({ rule: WINS_RULE, wins: listWins() }));
     server.registerTool('list_source_catalog', { description: 'Sources this CLI can connect, what each syncs, and the command to connect it.', annotations: readOnly }, async () => text(ALL_NATIVE));
     server.registerTool('list_tool_catalog', { description: 'Read-only Klaviyo and Shopify API tools that run on the user\'s own keys.', annotations: readOnly }, async () => text(toolCatalog()));
     server.registerTool('run_tool', {
