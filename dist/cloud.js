@@ -301,6 +301,21 @@ export class CloudClient {
     postToolRun(record, timeoutMs = 5000) {
         return this.call({ method: 'POST', path: '/tools/runs', body: record, timeoutMs });
     }
+    // The same scrub errors already use, for a reply the shopper commands print.
+    redact(text) {
+        return this.scrub(text);
+    }
+    // One proposed shopper run for the token's store. The body is mode only: a store id here
+    // would aim the job at a store the token did not choose. One request, never retried.
+    createShopperRun() {
+        return this.call({ method: 'POST', path: '/shopper-runs', body: { mode: 'test' } });
+    }
+    shopperRun(id) {
+        return this.call({ method: 'GET', path: `/shopper-runs/${encodeURIComponent(id)}` });
+    }
+    cancelShopperRun(id) {
+        return this.call({ method: 'POST', path: `/shopper-runs/${encodeURIComponent(id)}/cancel` });
+    }
 }
 // One place that decides whether a failed Cloud call was "not built yet".
 export const isNotBuilt = (e) => e instanceof CliError && e.code === 'not_built';

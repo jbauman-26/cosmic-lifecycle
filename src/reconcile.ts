@@ -243,12 +243,10 @@ export async function reconcile(db: Db, t: Tolerances = tolerances(), ws: Worksp
 export const RECONCILE_UNCHECKED_EXIT = 3
 export const reconcileExit = (r: { passed: boolean; checked: number }) => (r.passed ? 0 : r.checked ? 1 : RECONCILE_UNCHECKED_EXIT)
 
-// Every report calls this, so a number can never appear without its status.
-// A Shopify workspace never writes a `reference` row, so its line reads exactly as before 0.14.0.
-// Every other workspace writes one, and its line names the source the numbers were checked against,
-// or says plainly that there was none: status `unreferenced`, never a failure.
-export async function trustLine(db: Tx) {
-  const rows = await db.query(`SELECT check_name, status, detail FROM meta_reconcile_result`)
+// The trust rule, with no database: a failed check is not trusted, and a row of skipped
+// checks is unchecked. A skipped check is not a pass. `trustLine` reads the reconcile table
+// and uses this. A shopper result uses it on the checks Cloud returned.
+export function trustLineFrom(rows: { check_name?: unknown; status?: unknown; detail?: unknown }[]) {
   if (!rows.length) return { status: 'unchecked' as const, line: 'Numbers not checked yet. Run cosmic reconcile.' }
   const failed = rows.filter((r) => r.status === 'fail').map((r) => String(r.check_name))
   if (failed.length) return { status: 'failed' as const, line: `DO NOT TRUST THESE NUMBERS YET. Failed checks: ${failed.join(', ')}.` }
@@ -261,6 +259,15 @@ export async function trustLine(db: Tx) {
   if (!ref) return { status: 'passed' as const, line: `Numbers passed reconciliation${skipped ? `, with ${skipped} checks skipped` : ''}.` }
   if (ref.status !== 'pass') return { status: 'unreferenced' as const, line: String(ref.detail) }
   return { status: 'passed' as const, line: `${String(ref.detail)}${skipped ? ` ${skipped} check${skipped === 1 ? ' was' : 's were'} skipped.` : ''}` }
+}
+
+// Every report calls this, so a number can never appear without its status.
+// A Shopify workspace never writes a `reference` row, so its line reads exactly as before 0.14.0.
+// Every other workspace writes one, and its line names the source the numbers were checked against,
+// or says plainly that there was none: status `unreferenced`, never a failure.
+export async function trustLine(db: Tx) {
+  const rows = await db.query(`SELECT check_name, status, detail FROM meta_reconcile_result`)
+  return trustLineFrom(rows)
 }
 
 export type TrustStatus = Awaited<ReturnType<typeof trustLine>>['status']
