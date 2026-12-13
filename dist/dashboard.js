@@ -18,6 +18,15 @@ export async function buildDashboard(db, days = settingValue('metrics.default_da
     const trust = await trustLine(db);
     const checklist = await loadChecklist(db);
     const checks = await db.query(`SELECT check_name, status, detail FROM meta_reconcile_result ORDER BY check_name`);
+    const heldSince = new Map();
+    try {
+        for (const r of await db.query(`SELECT check_name, held_since FROM meta_check_held WHERE held_since IS NOT NULL`)) {
+            heldSince.set(String(r.check_name), String(r.held_since).slice(0, 10));
+        }
+    }
+    catch {
+        // The daily page still renders on a database that has not migrated this table yet.
+    }
     const revenue = await revenuePerFlow(db, days);
     const audit = await auditFlows(db);
     const runs = await db.query(`SELECT source, status, rows_written, started_at, detail FROM meta_sync_run ORDER BY started_at DESC LIMIT 8`);
@@ -28,7 +37,10 @@ export async function buildDashboard(db, days = settingValue('metrics.default_da
         days,
         trust,
         checklist,
-        checks: checks.map((c) => ({ name: String(c.check_name), status: String(c.status), detail: String(c.detail) })),
+        checks: checks.map((c) => {
+            const since = String(c.status) === 'fail' ? heldSince.get(String(c.check_name)) : undefined;
+            return { name: String(c.check_name), status: String(c.status), detail: since ? `${c.detail} held since ${since}` : String(c.detail) };
+        }),
         metrics: metrics.map((m) => ({ name: m.metric, title: m.title, unit: m.unit, value: m.value, status: m.status, detail: m.detail })),
         revenue,
         findings: audit.findings,

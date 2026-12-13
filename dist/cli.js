@@ -896,7 +896,7 @@ function reconcileText(checks, mark, anySynced, checked) {
     const shown = checks.filter((c) => !waiting.includes(c));
     const n = waiting.length;
     return [
-        ...shown.map((c) => `${mark[c.status]} ${c.name}: ${c.detail}`),
+        ...shown.map((c) => `${mark[c.status]} ${c.name}: ${c.detail}${c.status === 'fail' && c.heldSince ? ` held since ${c.heldSince}` : ''}`),
         ...(n ? [`${n} more check${n === 1 ? ' runs once its source is' : 's run once their sources are'} connected and synced: ${waiting.map((c) => c.name).join(', ')}.`] : []),
         ...(checked ? [] : ['Nothing was checked: every check was skipped. Treat these numbers as unchecked.']),
     ].join('\n');
