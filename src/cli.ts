@@ -844,7 +844,7 @@ program.command('disconnect').argument('<source>', `${NATIVE.join(', ')}, a ware
 // is not connected (decided by reconcile from the connected list), which are counted on one line. The source of
 // truth line is never folded. --format json always lists every check.
 const NOT_CONNECTED = / is not connected\./
-function reconcileText(checks: { name: string; status: 'pass' | 'warn' | 'fail' | 'skipped'; detail: string }[], mark: Record<string, string>, anySynced: boolean, checked: number) {
+function reconcileText(checks: { name: string; status: 'pass' | 'warn' | 'fail' | 'skipped'; detail: string; heldSince?: string | null }[], mark: Record<string, string>, anySynced: boolean, checked: number) {
   const ws = readWorkspace()
   if (!anySynced) {
     return [
@@ -859,7 +859,7 @@ function reconcileText(checks: { name: string; status: 'pass' | 'warn' | 'fail' 
   const shown = checks.filter((c) => !waiting.includes(c))
   const n = waiting.length
   return [
-    ...shown.map((c) => `${mark[c.status]} ${c.name}: ${c.detail}`),
+    ...shown.map((c) => `${mark[c.status]} ${c.name}: ${c.detail}${c.status === 'fail' && c.heldSince ? ` held since ${c.heldSince}` : ''}`),
     ...(n ? [`${n} more check${n === 1 ? ' runs once its source is' : 's run once their sources are'} connected and synced: ${waiting.map((c) => c.name).join(', ')}.`] : []),
     ...(checked ? [] : ['Nothing was checked: every check was skipped. Treat these numbers as unchecked.']),
   ].join('\n')

@@ -170,6 +170,10 @@ export const MIGRATIONS = [
     // A report run Stripe is still preparing, picked up by the next sync.
     `CREATE TABLE IF NOT EXISTS meta_stripe_report_run (
     run_id TEXT PRIMARY KEY, interval_start BIGINT NOT NULL, interval_end BIGINT NOT NULL, started_at TIMESTAMPTZ NOT NULL)`,
+    // The first day a check went from matched to held, and whether its last decisive result matched.
+    // A skipped read leaves the row alone. A match clears the date. The date is not the latest daily check.
+    `CREATE TABLE IF NOT EXISTS meta_check_held (
+    check_name TEXT PRIMARY KEY, matched BOOLEAN NOT NULL, held_since TEXT)`,
 ];
 // The only columns that hold a per-customer (or per-order) value. They are scrambled ids, and a query is
 // refused if it would return one (src/query.ts marks them personal for the SQL guard).
