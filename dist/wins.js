@@ -1,8 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { appHome } from './paths.js';
 import { CliError } from './errors.js';
+import { ALL_METRICS } from './metrics.js';
+import { appHome } from './paths.js';
+import { storeOrderHeld } from './reconcile.js';
 // Same sentence as DEMO_BANNER in demo.ts. Kept here so listing a win does not load the demo.
 const EXAMPLE_LINE = 'EXAMPLE. These numbers show what each check does. They are not from a business.';
 // Win ledger v1. Each row is a change the owner made (a flow, a campaign, or a fix)
@@ -120,6 +122,29 @@ function parseDay(value, what) {
         throw bad(`${what} is not a real date.`);
     return `${match[1]}-${match[2]}-${match[3]}`;
 }
+function parseHeldSince(status, raw) {
+    if (!Object.prototype.hasOwnProperty.call(raw, 'held_since') || raw.held_since === undefined)
+        return undefined;
+    if (raw.held_since === null || String(raw.held_since).trim() === '')
+        return status === 'held' ? null : undefined;
+    if (status !== 'held')
+        throw bad('A recorded row must not carry a held since date.');
+    return parseDay(String(raw.held_since), 'Held since');
+}
+// The date the daily check stored when this metric's source stopped matching store orders.
+// Undefined: that source is not currently held, so a new row must not copy an old date.
+// Null: the source is held and the record has no date. Never invent one, and never treat that as recorded.
+export async function heldSinceForMetric(db, metric) {
+    if (!metric)
+        return undefined;
+    const known = ALL_METRICS.find((m) => m.name === metric);
+    if (!known)
+        return undefined;
+    const held = await storeOrderHeld(db, known.needs);
+    if (!held)
+        return undefined;
+    return held.since;
+}
 function parseWindow(raw) {
     if (raw == null)
         return null;
@@ -163,6 +188,7 @@ export function ingestWin(raw) {
     if (comparison && comparison.label.length > 40)
         throw bad('A comparison label is at most 40 characters.');
     const rowStatus = parseStatus(raw.status, raw.held_reason);
+    const held_since = parseHeldSince(rowStatus.status, raw);
     return {
         id: parseId(raw.id),
         change: parseChange(raw.change),
@@ -173,6 +199,7 @@ export function ingestWin(raw) {
         metric: parseMetric(raw.metric),
         status: rowStatus.status,
         held_reason: rowStatus.held_reason,
+        ...(held_since !== undefined ? { held_since } : {}),
         window: parseWindow(raw.window),
         example: raw.example === true,
         recorded_at: parseWhen(raw.recorded_at),
@@ -241,6 +268,7 @@ export function addWin(input) {
         comparison: comparisonFrom(input),
         status: input.held ? 'held' : 'recorded',
         held_reason: input.heldReason,
+        ...(input.held && input.heldSince !== undefined ? { held_since: input.heldSince } : {}),
         window: input.windowStart || input.windowEnd ? { start: input.windowStart, end: input.windowEnd } : null,
     });
     const wins = readStored();
@@ -265,8 +293,14 @@ function formatOne(w) {
         lines.push(`  ${w.comparison.label}: ${w.comparison.value} ${w.comparison.unit}. Source: ${w.comparison.source}.`);
     if (w.window)
         lines.push(`  Window: ${w.window.start} to ${w.window.end}.`);
-    if (w.status === 'held' && w.held_reason)
-        lines.push(`  Reason: ${w.held_reason}.`);
+    if (w.status === 'held' && w.held_reason) {
+        if (w.held_since)
+            lines.push(`  Held since ${w.held_since}: ${w.held_reason}.`);
+        else if (w.held_since === null)
+            lines.push(`  Held since date unknown: ${w.held_reason}.`);
+        else
+            lines.push(`  Reason: ${w.held_reason}.`);
+    }
     if (w.example)
         lines.push(`  ${EXAMPLE_LINE}`);
     return lines.join('\n');

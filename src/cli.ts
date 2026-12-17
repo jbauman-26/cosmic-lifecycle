@@ -53,7 +53,7 @@ import { defaultDays, metricCandidates } from './metrics.js'
 import { recordCustomQuery } from './query.js'
 import { basename, join, resolve } from 'node:path'
 import { addNote, notesFor, NOTES_RULE, readNotes, removeNote } from './notes.js'
-import { addWin, formatWins, listWins, WINS_RULE } from './wins.js'
+import { addWin, formatWins, heldSinceForMetric, listWins, WINS_RULE } from './wins.js'
 import { checkSettings, lastLoaded, loadCharges, loadOrders, pipelineQuery, type PipelineSettings, type PipelineSource, type PipelineTool } from './pipeline.js'
 import { syncFromPipeline } from './pipeline-sync.js'
 import { spawnSync } from 'node:child_process'
@@ -1416,6 +1416,18 @@ wins.command('add').argument('<change...>').description('Record one change and i
   .option('--held-reason <text>', 'why the row is held. Refused on a recorded row')
   .option('--example', 'mark the row as an example that is not from a business')
   .action(run(async (words: string[], opts) => {
+    let heldSince: string | null | undefined
+    if (opts.held === true) {
+      const db = await openIfSetUp()
+      if (db) {
+        try {
+          const looked = await heldSinceForMetric(db, opts.metric)
+          if (looked !== undefined) heldSince = looked
+        } finally {
+          await db.close()
+        }
+      }
+    }
     const win = addWin({
       change: words.join(' '),
       kind: opts.kind,
@@ -1432,6 +1444,7 @@ wins.command('add').argument('<change...>').description('Record one change and i
       windowEnd: opts.windowEnd,
       held: opts.held === true,
       heldReason: opts.heldReason,
+      heldSince,
       example: opts.example === true,
     })
     const lead = win.status === 'held' ? `Recorded a held row ${win.id}.` : `Added win ${win.id}.`

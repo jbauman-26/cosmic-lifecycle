@@ -24,6 +24,7 @@ Each row is one win.
 | `window` | Optional `{ start, end }`, both `YYYY-MM-DD`. End must be a real date on or after start. A row with only one end is refused. This is the window for the before and after figures. |
 | `status` | `recorded` (the default) or `held`. A missing status is `recorded`. |
 | `held_reason` | Plain words, required when `status` is `held`, for example `handling fee reads 0.00 on orders that normally carry one` or `VAT input missing`. Refused when empty on a held row. A `recorded` row must not carry one. |
+| `held_since` | Only on a held row whose metric reads a source that the daily check currently holds for not matching store orders. The value is that record's `YYYY-MM-DD`, the first day the source stopped matching. Null when the source is held and the record has no date. Absent on every other row. A recorded row must not carry a date. |
 | `example` | True on fixture rows. Text output then includes the same example line the demo uses. |
 | `recorded_at` | When the row was recorded. |
 
@@ -38,6 +39,8 @@ Counts and percents in `test/fixtures/northwind/wins.json` are fixture figures. 
 Held rows are listed after recorded rows. Inside recorded rows, and again inside held rows, holdout (strength 2) comes before before and after (strength 1), then newer `recorded_at`. A held holdout therefore stays below every recorded row, including a recorded before and after. Evidence strength must not present a held margin as a result.
 
 The skeleton records the held state and the reason it is given. It does not compute that check. Fee, shipping, handling, and VAT are not read from order records here. A reason such as a handling fee that reads 0.00, or a missing VAT input, is stored because the caller supplied it.
+
+When the held row's metric reads a source the daily check compares with store orders (Klaviyo, Shopify, or GA4), `wins add` copies `held_since` from that record. It does not run the check again. The list prints `Held since YYYY-MM-DD: <reason>`. If the source is held and the record has no date, the row stores null and the list prints `Held since date unknown: <reason>`. A missing date is not filled in with today, and the row stays held. After the source matches store orders again, the record drops the date, and a new held row does not copy the old one. A recorded row is unchanged: it has no `held_since`. A held row for some other reason, such as a handling fee the caller named, also has no `held_since`.
 
 ## The two methods
 
@@ -56,13 +59,13 @@ cosmic wins list
 cosmic wins add CHANGE --kind flow|campaign|fix --method holdout|before_after --metric NAME --value N --unit count|percent|ratio --source TEXT [--compare-label TEXT --compare-value N --compare-unit UNIT --compare-source TEXT] [--window-start YYYY-MM-DD --window-end YYYY-MM-DD] [--held --held-reason TEXT] [--example]
 ```
 
-`wins list` prints the rule, then recorded rows (holdout first), then a Held section. `--format json` returns `{ rule, wins }` with `evidence_strength`, `evidence_label`, `source` on each number, plus `status`, `held_reason`, and `window`.
+`wins list` prints the rule, then recorded rows (holdout first), then a Held section. A held row whose source stopped matching store orders prints `Held since YYYY-MM-DD: <reason>`, or `Held since date unknown: <reason>` when the daily check recorded no date. `--format json` returns `{ rule, wins }` with `evidence_strength`, `evidence_label`, `source` on each number, plus `status`, `held_reason`, `held_since`, and `window`.
 
 `wins add` refuses a missing or unknown method before it writes. It also refuses a number with a blank source, a unit other than count, percent, or ratio, a held row with no reason, a recorded row that carries a held reason, a window that is not two real dates with the end on or after the start, and a second copy of the same change, method, and metric.
 
 `--held` sets `status` to `held`. `--held-reason` is the required words. Passing a reason without `--held` is refused, because that would store a reason on a recorded win. `--window-start` and `--window-end` set the window. For a before and after margin, `--value` is the after number and `--compare-label before` is the before number.
 
-MCP tool `list_wins` is read only (`readOnlyHint: true`). It returns the same JSON as `wins list`, including `status`, `held_reason`, and `window`. There is no MCP write. That matches `owner_notes`: the server lists local records, and the CLI is what adds them. The server comment in `src/mcp.ts` stays true: this tool does not sync, connect, or send.
+MCP tool `list_wins` is read only (`readOnlyHint: true`). It returns the same JSON as `wins list`, including `status`, `held_reason`, `held_since`, and `window`, plus `list`, the same text `wins list` prints. There is no MCP write. That matches `owner_notes`: the server lists local records, and the CLI is what adds them. The server comment in `src/mcp.ts` stays true: this tool does not sync, connect, or send.
 
 ## Out of scope
 
