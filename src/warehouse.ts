@@ -381,6 +381,8 @@ async function duckColumns(slug: string | undefined, everything: boolean): Promi
 }
 
 export async function duckSchema(slug?: string): Promise<SchemaColumn[]> {
+  // Nothing has been loaded, so there is no file to read and uv is not needed.
+  if (!existsSync(warehouseDuckPath())) return []
   return markColumns(await duckColumns(slug, false)).map(({ kind: _kind, ...c }) => c)
 }
 
