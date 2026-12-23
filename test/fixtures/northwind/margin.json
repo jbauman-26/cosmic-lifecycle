@@ -1,0 +1,23 @@
+{
+  "note": "Northwind test fixture. These figures are the same hand-worked store totals already used in the contribution margin tests. They are not from a business.",
+  "brand": "test_brand",
+  "store": "Northwind",
+  "qa": "QA fake",
+  "currency": "USD",
+  "orders": [
+    { "total": "108.00", "tax": "8.00", "sku": "MUG", "qty": 2, "price": "50.00", "unitCost": "12.50" },
+    { "total": "54.00", "tax": "4.00", "sku": "BOWL", "qty": 1, "price": "50.00", "unitCost": "" }
+  ],
+  "revenue": 162,
+  "cogs": 25,
+  "shippingPerOrder": 6.5,
+  "shipping": 13,
+  "handlingPerOrder": 0.3,
+  "handling": 0.6,
+  "paymentFeePercent": 2.9,
+  "paymentFeePerOrder": 0.3,
+  "paymentFees": 5.3,
+  "adSpend": 33.33,
+  "cm3": 85.37,
+  "shopifyOrders": 2
+}

@@ -6,6 +6,7 @@ import { settingValue } from './config.js';
 import { readWorkspace, WORKSPACE_TYPES } from './workspace.js';
 import { costsConfigured } from './costs.js';
 import { computeMargin, MARGIN_SQL } from './margin.js';
+import { sourceFromNeeds, withCheckedFields } from './checked-number.js';
 // 90 unless someone ran cosmic config set metrics.default_days.
 export const defaultDays = () => settingValue('metrics.default_days');
 const ratio = (num, den, scale = 1) => `SELECT CASE WHEN (${den}) > 0 THEN (${num}) * ${scale}.0 / (${den}) END AS value, (${num}) AS numerator, (${den}) AS denominator`;
@@ -291,17 +292,18 @@ async function runSavedMetric(db, name, days, now) {
     assertDays(name, days);
     const since = sinceDate(days, now);
     const r = await runSavedSql(db, m.sql, since);
-    return {
+    const trust = await trustLine(db);
+    return withCheckedFields({
         metric: m.name, title: m.title, unit: m.unit, days, since, sql: m.sql, notes: savedNotes(m.sql),
         value: round(r.value, m.unit === 'count' ? 0 : 4),
         numerator: r.numerator,
         denominator: r.denominator,
         missing: [],
-        trust: await trustLine(db),
+        trust,
         status: r.value === null ? 'no_data' : 'ok',
         detail: r.value === null ? 'The query returned no value for this window.' : '',
         saved: true,
-    };
+    }, sourceFromNeeds([], true));
 }
 export async function runMetric(db, name, days = defaultDays(), now = Date.now()) {
     if (!ALL_METRICS.some((x) => x.name === name))
@@ -316,24 +318,32 @@ export async function runMetric(db, name, days = defaultDays(), now = Date.now()
             missing.push(s);
     }
     const base = { metric: m.name, title: m.title, unit: m.unit, days, since, sql: m.sql, notes: m.notes ?? [], saved: false };
+    const source = m.margin ? 'Shopify orders and costs.json' : sourceFromNeeds(m.needs);
     if (m.margin && !missing.length) {
         const r = await computeMargin(db, since, days);
+        if (r.status !== 'ok' && r.status !== 'held')
+            return withCheckedFields({ ...base, ...r, metric: m.name, value: null, numerator: null, denominator: null, missing: [], trust: r.trust }, source);
+        const holdMargin = r.status === 'held' && (m.margin === 'cm2' || m.margin === 'cm3' || m.margin === 'cm3_percent');
+        if (holdMargin) {
+            const extra = m.name === 'contribution_margin' ? { currency: r.currency, total: r.total, rows: r.rows, included: r.included, missing: r.missing, orders_without_cost: r.orders_without_cost } : { currency: r.currency, total: r.total, included: r.included, missing_costs: r.missing, missing: [] };
+            return withCheckedFields({ ...base, notes: r.notes, value: null, numerator: null, denominator: null, ...extra, trust: r.trust, status: 'held', detail: r.held_reason ?? r.detail }, source, r.held_reason);
+        }
         if (r.status !== 'ok')
-            return { ...base, ...r, metric: m.name, value: null, numerator: null, denominator: null, missing: [], trust: r.trust };
+            return withCheckedFields({ ...base, ...r, metric: m.name, value: null, numerator: null, denominator: null, missing: [], trust: r.trust }, source);
         const t = r.total;
-        const value = m.margin === 'cm3_percent' ? (t.revenue > 0 ? Math.round((t.cm3 / t.revenue) * 1000000) / 10000 : null) : m.margin === 'coverage' ? r.coverage : t[m.margin];
+        const value = m.margin === 'cm3_percent' ? (t.revenue > 0 && t.cm3 !== null ? Math.round((t.cm3 / t.revenue) * 1000000) / 10000 : null) : m.margin === 'coverage' ? r.coverage : t[m.margin];
         const parts = m.margin === 'cm3_percent' ? { numerator: t.cm3, denominator: t.revenue } : { numerator: null, denominator: null };
         // contribution_margin carries the whole answer the app reads; the others carry the total beside their value.
         // For contribution_margin, `missing` is the app's list of costs counted as zero, not sources.
         const extra = m.name === 'contribution_margin' ? { currency: r.currency, total: t, rows: r.rows, included: r.included, missing: r.missing, orders_without_cost: r.orders_without_cost } : { currency: r.currency, total: t, included: r.included, missing_costs: r.missing, missing: [] };
-        return { ...base, notes: [...r.notes, ...r.missing.map((x) => `Counted as zero: ${x}.`)], value, ...parts, ...extra, trust: r.trust, status: value === null ? 'no_data' : 'ok', detail: value === null ? 'No value for this window.' : '' };
+        return withCheckedFields({ ...base, notes: [...r.notes, ...r.missing.map((x) => `Counted as zero: ${x}.`)], value, ...parts, ...extra, trust: r.trust, status: value === null ? 'no_data' : 'ok', detail: value === null ? 'No value for this window.' : '' }, source);
     }
     if (missing.length) {
-        return { ...base, value: null, numerator: null, denominator: null, missing, trust: await trustLine(db), status: 'no_data', detail: `No ${missing.join(' or ')} data synced. Connect it, then cosmic sync.` };
+        return withCheckedFields({ ...base, value: null, numerator: null, denominator: null, missing, trust: await trustLine(db), status: 'no_data', detail: `No ${missing.join(' or ')} data synced. Connect it, then cosmic sync.` }, source);
     }
     const row = (await db.query(m.sql, [since]))[0] ?? {};
     const value = num(row.value);
-    return {
+    return withCheckedFields({
         ...base,
         value: round(value, m.unit === 'count' ? 0 : 4),
         numerator: num(row.numerator),
@@ -342,7 +352,7 @@ export async function runMetric(db, name, days = defaultDays(), now = Date.now()
         trust: await trustLine(db),
         status: value === null ? 'no_data' : 'ok',
         detail: value === null ? 'The denominator is zero in this window.' : '',
-    };
+    }, source);
 }
 export function formatValue(unit, v) {
     if (v === null)

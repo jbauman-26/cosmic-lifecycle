@@ -349,12 +349,12 @@ export function formatVerdict(v, opts = {}) {
     }
     const lines = [`${v.workspace === 'default' ? '' : `${v.workspace}, `}${v.period} (${state}): ${v.reportable} reportable, ${v.withheld} withheld.`];
     for (const k of v.kpis) {
-        lines.push(k.status === 'reportable' ? `REPORT ${k.kpi}: ${k.value ?? 'no value'}${k.basis ? ` (${k.basis})` : ''}` : `HOLD   ${k.kpi}: ${k.reason}`);
+        lines.push(k.status === 'reportable' ? `REPORT ${k.kpi}: ${k.value ?? 'no value'}${k.basis ? ` (${k.basis})` : ''}. Source: ${k.sources.join(', ') || 'this workspace'}. Check: checked.` : `HOLD   ${k.kpi}: ${k.reason}. Source: ${k.sources.join(', ') || 'this workspace'}. Check: held: ${k.reason}`);
     }
     if (v.as_of?.kpis.length) {
         lines.push('', `Point in time, not for ${v.period}:`);
         for (const k of v.as_of.kpis)
-            lines.push(k.status === 'reportable' ? `AS OF  ${k.kpi}: ${k.value} (${k.basis})` : `HOLD   ${k.kpi}: ${k.reason}`);
+            lines.push(k.status === 'reportable' ? `AS OF  ${k.kpi}: ${k.value} (${k.basis}). Source: Stripe. Check: checked.` : `HOLD   ${k.kpi}: ${k.reason}. Source: Stripe. Check: held: ${k.reason}`);
     }
     if (v.settings_changed.length)
         lines.push(`Tolerances changed from the defaults: ${v.settings_changed.join(', ')}.`);

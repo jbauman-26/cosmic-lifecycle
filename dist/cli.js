@@ -36,7 +36,8 @@ import { AGENT_PROMPT, DOC_TOPICS, DOCS } from './docs.js';
 import { addKit, ensureRegistry, listKits, searchKits, showKit, validateRegistry } from './registry.js';
 import { accountSkillFiles, assertSlug, readSkillDir, skillsStatus, syncSkills, uninstallSkills } from './skills.js';
 import { feedbackUrl, openUrl } from './feedback.js';
-import { assertPack, deleteMetric, describeMetric, formatValue, listAllMetrics, runMetric, saveMetric, UNITS } from './metrics.js';
+import { assertPack, deleteMetric, describeMetric, findMetric, formatValue, listAllMetrics, runMetric, saveMetric, UNITS } from './metrics.js';
+import { checkFromTrust, formatCheck, formatCheckedMetric, sourceFromNeeds, withCheckedFields } from './checked-number.js';
 import { ALL_NATIVE, CUSTOM_SOURCE_NOTE, EASY_SETUP, kitPrompt, sourceStatus } from './sources-catalog.js';
 import { startMcp } from './mcp.js';
 import { DEMO_BANNER, DEMO_TYPES, demoFor, runDemo, runTypeDemo } from './demo.js';
@@ -991,12 +992,15 @@ program.command('query').argument('<sql>').description('Run one read-only SQL qu
     if (opts.cloud) {
         // The same check as on this machine, so a write is refused before anything is sent.
         const r = await new CloudClient().query(assertReadOnlySql(sql));
-        emit(format(), { cloud: true, ...r }, () => `${JSON.stringify(r.rows, null, 2)}\n${r.rowCount} rows${r.truncated ? ' (capped)' : ''}`);
+        const cloudTrust = { status: 'unchecked', line: 'Starstead Cloud query. These numbers are not checked on this machine.' };
+        const cloudChecked = withCheckedFields({ trust: cloudTrust }, 'Starstead Cloud');
+        emit(format(), { cloud: true, ...r, source: cloudChecked.source, check: cloudChecked.check, held_reason: cloudChecked.held_reason, trust: cloudTrust }, () => `Source: ${cloudChecked.source}\nCheck: ${formatCheck(cloudChecked.check, cloudChecked.held_reason)}\n${JSON.stringify(r.rows, null, 2)}\n${r.rowCount} rows${r.truncated ? ' (capped)' : ''}`);
         return;
     }
     const piped = await queryNamedPipeline(sql, pipelineSchemas(), rowCap(), settingValue('reconcile.freshness_days'));
     if (piped) {
-        emit(format(), piped, () => `${piped.trust.line}\n${JSON.stringify(piped.rows, null, 2)}\n${piped.rowCount} rows${piped.truncated ? ' (capped)' : ''}`);
+        const pipedChecked = withCheckedFields(piped, `pipeline ${(piped.pipeline ?? []).map((p) => p.schema).join(', ') || 'schema'}`);
+        emit(format(), { ...piped, source: pipedChecked.source, check: pipedChecked.check, held_reason: pipedChecked.held_reason }, () => `${piped.trust.line}\nSource: ${pipedChecked.source}\nCheck: ${formatCheck(pipedChecked.check, pipedChecked.held_reason)}\n${JSON.stringify(piped.rows, null, 2)}\n${piped.rowCount} rows${piped.truncated ? ' (capped)' : ''}`);
         return;
     }
     const db = await openDb();
@@ -1012,7 +1016,9 @@ program.command('query').argument('<sql>').description('Run one read-only SQL qu
                 lock();
             }
         }
-        emit(format(), r, () => `${JSON.stringify(r.rows, null, 2)}\n${r.rowCount} rows${r.truncated ? ' (capped)' : ''}`);
+        const trust = await trustLine(db);
+        const checked = withCheckedFields({ trust }, 'this workspace database');
+        emit(format(), { ...r, source: checked.source, check: checked.check, held_reason: checked.held_reason, trust }, () => `${trust.line}\nSource: ${checked.source}\nCheck: ${formatCheck(checked.check, checked.held_reason)}\n${JSON.stringify(r.rows, null, 2)}\n${r.rowCount} rows${r.truncated ? ' (capped)' : ''}`);
     }
     finally {
         await db.close();
@@ -1043,7 +1049,8 @@ clickhouse.command('query').argument('<sql>').description('Run one read-only SEL
     .action(run(async (sql) => {
     const s = requireClickhouse();
     const r = await clickhouseQuery(s, clickhouseRun(s), sql, { cap: rowCap(), maxDays: settingValue('reconcile.freshness_days') });
-    emit(format(), r, () => `Source: ClickHouse ${r.source.host}${r.source.tables.length ? `, ${r.source.tables.join(', ')}` : ''}\n${r.trust.line}\n${JSON.stringify(r.rows, null, 2)}\n${r.rowCount} rows${r.truncated ? ' (capped)' : ''}`);
+    const ch = withCheckedFields(r, `ClickHouse ${r.source.host}${r.source.tables.length ? `, ${r.source.tables.join(', ')}` : ''}`);
+    emit(format(), { ...r, check: ch.check, held_reason: ch.held_reason }, () => `Source: ClickHouse ${r.source.host}${r.source.tables.length ? `, ${r.source.tables.join(', ')}` : ''}\nCheck: ${formatCheck(ch.check, ch.held_reason)}\n${r.trust.line}\n${JSON.stringify(r.rows, null, 2)}\n${r.rowCount} rows${r.truncated ? ' (capped)' : ''}`);
 }));
 // Verified metrics: fixed SQL, so the same question gets the same answer every time.
 const metrics = program.command('metrics').description('Verified metrics: the same SQL every time, with a trust line. Plus numbers of your own: metrics save');
@@ -1112,13 +1119,17 @@ metrics.command('run').argument('<names...>').option('--days <n>', 'window in da
         for (const n of names)
             results.push(await rollupMetric(n, { stores, currency: opts.currency, days, rateDate: opts.rateDate, rates: opts.rate }));
         const out = names.length === 1 ? results[0] : { rollup: true, currency: results[0].currency, metrics: results };
-        emit(format(), out, () => results.map((r) => [
-            r.trust.line,
-            `${r.title}, all stores, last ${r.days} days: ${r.total === null ? 'no value' : r.unit === 'usd' ? `${r.total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${r.currency}` : formatValue(r.unit, r.total)}`,
-            r.line,
-            ...r.stores.map((x) => `  ${x.store}: ${x.status === 'ok' ? `${x.value} ${x.currency ?? ''}${x.rate && x.rate !== 1 ? ` / ${x.rate} = ${x.converted} ${r.currency}` : ''}` : x.detail ?? x.status}`),
-            ...r.notes,
-        ].join('\n')).join('\n\n'));
+        emit(format(), out, () => results.map((r) => {
+            const mapped = checkFromTrust(r.trust);
+            const shown = r.total === null ? 'no value' : r.unit === 'usd' ? `${r.total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${r.currency}` : formatValue(r.unit, r.total);
+            return [
+                r.trust.line,
+                `${r.title}, all stores, last ${r.days} days: ${shown}. Source: ${sourceFromNeeds(findMetric(r.metric).needs)}. Check: ${formatCheck(mapped.check, mapped.held_reason)}.`,
+                r.line,
+                ...r.stores.map((x) => `  ${x.store}: ${x.status === 'ok' ? `${x.value} ${x.currency ?? ''}${x.rate && x.rate !== 1 ? ` / ${x.rate} = ${x.converted} ${r.currency}` : ''}` : x.detail ?? x.status}`),
+                ...r.notes,
+            ].join('\n');
+        }).join('\n\n'));
         if (results.some((r) => r.stores.some((x) => x.status !== 'ok')))
             process.exitCode = 1;
         return;
@@ -1132,9 +1143,13 @@ metrics.command('run').argument('<names...>').option('--days <n>', 'window in da
         for (const n of names)
             results.push(await client.metric(n, days));
         const trust = results[0].trust ?? null;
-        emit(format(), names.length === 1 ? results[0] : { metrics: results, trust }, () => [
+        emit(format(), names.length === 1 ? withCheckedFields(results[0], String(results[0].source ?? 'Starstead Cloud')) : { metrics: results.map((r) => withCheckedFields(r, String(r.source ?? 'Starstead Cloud'))), trust }, () => [
             trust?.line ?? 'Starstead Cloud sent no trust line. Treat these numbers as unchecked.',
-            ...results.map((r) => `${r.title ?? r.metric ?? r.name}${r.saved ? ' (saved by the owner)' : ''}, last ${r.days} days: ${r.value === null || r.value === undefined ? 'no data' : formatValue(r.unit, r.value)}${r.detail ? `. ${r.detail}` : ''}`),
+            ...results.map((r) => {
+                const checked = withCheckedFields(r, String(r.source ?? 'Starstead Cloud'));
+                const shown = r.value === null || r.value === undefined ? 'no data' : formatValue(r.unit, r.value);
+                return formatCheckedMetric({ title: String(r.title ?? r.metric ?? r.name), saved: Boolean(r.saved), days: Number(r.days), shown, detail: r.detail, source: checked.source, check: checked.check, held_reason: checked.held_reason });
+            }),
             ...[...new Set(results.flatMap((r) => (Array.isArray(r.notes) ? r.notes : [])))],
         ].join('\n'));
         return;
@@ -1150,7 +1165,16 @@ metrics.command('run').argument('<names...>').option('--days <n>', 'window in da
         const out = owner.length ? { ...base, owner_notes: { rule: NOTES_RULE, notes: owner } } : base;
         emit(format(), out, () => [
             results[0].trust.line,
-            ...results.map((r) => `${r.title}${r.saved ? ' (saved by the owner)' : ''}, last ${r.days} days: ${formatValue(r.unit, r.value)}${r.detail ? `. ${r.detail}` : ''}`),
+            ...results.map((r) => formatCheckedMetric({
+                title: r.title,
+                saved: r.saved,
+                days: r.days,
+                shown: r.status === 'held' || r.value === null && r.check === 'held' ? (r.status === 'held' ? 'held' : formatValue(r.unit, r.value)) : formatValue(r.unit, r.value),
+                detail: r.detail,
+                source: r.source,
+                check: r.check,
+                held_reason: r.held_reason,
+            })),
             ...[...new Set(results.flatMap((r) => r.notes))],
             ...(owner.length ? ['Owner notes:', ...owner.map((x) => `  [${x.id}] ${x.text}`)] : []),
         ].join('\n'));
@@ -1171,7 +1195,7 @@ metrics.command('candidates').description('Custom queries run more than once: ca
     }
 }));
 // Costs for contribution margin: the owner's own rates, plus Shopify unit costs.
-const costs = program.command('costs').description('Cost inputs for contribution margin, in costs.json, the file the Starstead AI app writes: cost of goods, shipping, payment fees and ad spend');
+const costs = program.command('costs').description('Cost inputs for contribution margin, in costs.json, the file the Starstead AI app writes: cost of goods, shipping, handling, payment fees and ad spend');
 costs.command('show').description('The cost inputs in costs.json, and how much of Shopify the cost sync has read').action(run(async () => {
     const c = readCosts();
     const db = await openDb();
@@ -1276,7 +1300,8 @@ report.command('revenue-per-flow').option('--days <n>', 'window in days (default
             writeHtml(opts.html, html);
             saveArtifact(basename(opts.html), html);
         }
-        emit(format(), r, () => [r.trust.line, ...r.flows.map((f) => `${f.name}: ${f.recipients} recipients, $${f.revenue}, $${f.revenuePerRecipient} per recipient`), r.flows.length ? '' : 'No flow data yet.', ...r.notes].join('\n'));
+        const checked = withCheckedFields(r, 'Klaviyo');
+        emit(format(), { ...r, source: checked.source, check: checked.check, held_reason: checked.held_reason }, () => [r.trust.line, `Source: ${checked.source}. Check: ${formatCheck(checked.check, checked.held_reason)}.`, ...r.flows.map((f) => `${f.name}: ${f.recipients} recipients, $${f.revenue}, $${f.revenuePerRecipient} per recipient. Source: Klaviyo. Check: ${formatCheck(checked.check, checked.held_reason)}.`), r.flows.length ? '' : 'No flow data yet.', ...r.notes].join('\n'));
     }
     finally {
         await db.close();
@@ -1988,8 +2013,14 @@ program.command('demo').description('See what each check does, on an example. No
                 '2. After a clean sync, the checks run against the source of truth:',
                 ...d.fixed.checks.filter((c) => c.status !== 'skipped').map((c) => `   ${mark[c.status]} ${c.name}${c.status === 'warn' ? `: ${c.detail}` : ''}`), '',
                 `3. ${kind === 'saas' ? 'SaaS' : 'B2B'} metrics, last 90 days. ${d.trust.line}`,
-                ...d.metrics.map((m) => `   ${m.title}: ${formatValue(m.unit, m.value)}`), '',
-                ...(d.bySource.length ? ['4. Pipeline created by original source:', ...d.bySource.map((r) => `   ${r.source}: ${r.deals} deals, ${formatValue('usd', r.pipeline)}`), ''] : []),
+                ...d.metrics.map((m) => {
+                    const checked = withCheckedFields(m, sourceFromNeeds(findMetric(m.metric).needs));
+                    return `   ${formatCheckedMetric({ title: m.title, days: 90, shown: formatValue(m.unit, m.value), source: checked.source, check: checked.check, held_reason: checked.held_reason })}`;
+                }), '',
+                ...(d.bySource.length ? ['4. Pipeline created by original source:', ...d.bySource.map((r) => {
+                        const checked = withCheckedFields({ trust: d.trust }, 'HubSpot');
+                        return `   ${r.source}: ${r.deals} deals, ${formatValue('usd', r.pipeline)}. Source: HubSpot. Check: ${formatCheck(checked.check, checked.held_reason)}.`;
+                    }), ''] : []),
                 // The type asked for, so ecommerce, agency or creator are suggested as themselves, not as the sample shown.
                 ...demoNext(opts.type && isWorkspaceType(opts.type) ? opts.type : kind),
             ].join('\n');
@@ -2006,7 +2037,10 @@ program.command('demo').description('See what each check does, on an example. No
             '2. After a clean sync, the checks pass:',
             ...d.fixed.checks.filter((c) => c.status !== 'skipped').map((c) => `   ${mark[c.status]} ${c.name}`), '',
             `3. Revenue per flow. ${d.revenue.trust.line}`,
-            ...d.revenue.flows.map((f) => `   ${f.name}: $${f.revenuePerRecipient.toFixed(2)} per recipient`), '',
+            ...d.revenue.flows.map((f) => {
+                const checked = withCheckedFields(d.revenue, 'Klaviyo');
+                return `   ${f.name}: $${f.revenuePerRecipient.toFixed(2)} per recipient. Source: Klaviyo. Check: ${formatCheck(checked.check, checked.held_reason)}.`;
+            }), '',
             `4. Flow audit found ${d.audit.findings.length} things to fix. The top three:`,
             ...d.audit.findings.slice(0, 3).map((f) => `   [${f.severity}] ${f.title}`), '',
             ...demoNext(opts.type && isWorkspaceType(opts.type) ? opts.type : 'shopify'),
