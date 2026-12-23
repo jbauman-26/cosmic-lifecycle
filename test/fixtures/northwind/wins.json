@@ -1,0 +1,68 @@
+{
+  "note": "Northwind test fixture. These rows are not from a business. They only show the win ledger shape. Counts and percents are fixture figures, not a measured result from a store.",
+  "wins": [
+    {
+      "id": "nw-before-after",
+      "change": "Northwind browse campaign send time",
+      "kind": "campaign",
+      "method": "before_after",
+      "metric": "orders",
+      "example": true,
+      "recorded_at": "2026-03-02T00:00:00.000Z",
+      "result": {
+        "value": 18,
+        "unit": "count",
+        "source": "Northwind fixture, period after the change, order count"
+      },
+      "comparison": {
+        "label": "before",
+        "value": 12,
+        "unit": "count",
+        "source": "Northwind fixture, period before the change, order count"
+      }
+    },
+    {
+      "id": "nw-holdout",
+      "change": "Northwind welcome flow subject line",
+      "kind": "flow",
+      "method": "holdout",
+      "metric": "orders",
+      "example": true,
+      "recorded_at": "2026-02-01T00:00:00.000Z",
+      "result": {
+        "value": 40,
+        "unit": "count",
+        "source": "Northwind fixture, holdout group, order count"
+      },
+      "comparison": {
+        "label": "control",
+        "value": 28,
+        "unit": "count",
+        "source": "Northwind fixture, control group, order count"
+      }
+    },
+    {
+      "id": "nw-held-margin",
+      "change": "Northwind handling fee on the welcome flow",
+      "kind": "fix",
+      "method": "before_after",
+      "metric": "margin",
+      "status": "held",
+      "held_reason": "handling fee reads 0.00 on orders that normally carry one",
+      "example": true,
+      "recorded_at": "2026-04-01T00:00:00.000Z",
+      "window": { "start": "2026-01-01", "end": "2026-01-14" },
+      "result": {
+        "value": 11,
+        "unit": "percent",
+        "source": "Northwind fixture, period after the change, margin percent"
+      },
+      "comparison": {
+        "label": "before",
+        "value": 14,
+        "unit": "percent",
+        "source": "Northwind fixture, period before the change, margin percent"
+      }
+    }
+  ]
+}

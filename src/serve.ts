@@ -41,7 +41,13 @@ export function createHandler(db: Db) {
       if (m) return json(res, 200, await runMetric(db, m[1]!, days(url)))
       if (url.pathname === '/api/reconcile') {
         const checks = await db.query(`SELECT check_name, status, expected, actual, diff_pct, detail, checked_at FROM meta_reconcile_result ORDER BY check_name`)
-        return json(res, 200, { trust: await trustLine(db), checks })
+        const heldSince = new Map<string, string>()
+        try {
+          for (const r of await db.query(`SELECT check_name, held_since FROM meta_check_held WHERE held_since IS NOT NULL`)) heldSince.set(String(r.check_name), String(r.held_since).slice(0, 10))
+        } catch {
+          // Older databases have the check rows and not this table yet.
+        }
+        return json(res, 200, { trust: await trustLine(db), checks: checks.map((c) => ({ ...c, held_since: String(c.status) === 'fail' ? heldSince.get(String(c.check_name)) ?? null : null })) })
       }
       if (url.pathname === '/api/flows') return json(res, 200, await revenuePerFlow(db, days(url)))
       if (url.pathname === '/api/audit') return json(res, 200, await auditFlows(db))
