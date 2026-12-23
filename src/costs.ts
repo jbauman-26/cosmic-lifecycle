@@ -15,12 +15,24 @@ export type Costs = {
   currency: string
   cogs: { mode: 'shopify' } | { mode: 'percent'; percent: number } | { mode: 'per_product'; items: { sku: string; unit_cost: number }[]; fallback_percent: number | null }
   shipping: { mode: 'per_order'; amount: number } | { mode: 'percent'; percent: number } | { mode: 'none' }
+  handling: { mode: 'per_order'; amount: number } | { mode: 'none' }
   payment_fees: { percent: number; per_order: number }
   ad_spend: { sources: string[] }
   updated_at: string
 }
 
+export type CostBaseline = {
+  shipping_amount: number
+  shipping_percent: number
+  handling_amount: number
+  payment_fee_percent: number
+  payment_fee_per_order: number
+  ad_spend_meta: boolean
+  ad_spend_seen: number
+}
+
 export const costsPath = () => join(appHome(), 'costs.json')
+export const costsBaselinePath = () => join(appHome(), 'costs-baseline.json')
 const SKU = /^[\w.\-/ ]{1,64}$/
 const amount = (v: unknown, max = 1_000_000) => {
   const n = typeof v === 'number' ? v : Number(String(v ?? '').trim().replace(/,/g, ''))
@@ -61,12 +73,17 @@ export function checkCosts(raw: unknown): Costs {
   else if (s.mode === 'per_order' && amount(s.amount) !== null) shipping = { mode: 'per_order', amount: amount(s.amount)! }
   else if (s.mode === 'percent' && amount(s.percent, 100) !== null) shipping = { mode: 'percent', percent: amount(s.percent, 100)! }
   else throw bad('Shipping is none, an amount per order, or a percent of revenue from 0 to 100.', 'cosmic costs set shipping per_order:6.50')
+  const h = o.handling ?? { mode: 'none' }
+  let handling: Costs['handling']
+  if (h.mode === 'none' || h.mode === undefined) handling = { mode: 'none' }
+  else if (h.mode === 'per_order' && amount(h.amount) !== null) handling = { mode: 'per_order', amount: amount(h.amount)! }
+  else throw bad('Handling is none, or an amount per order.', 'cosmic costs set handling per_order:0.30')
   const pf = o.payment_fees ?? {}
   const percent = amount(pf.percent ?? 0, 100)
   const perOrder = amount(pf.per_order ?? 0)
   if (percent === null || perOrder === null) throw bad('Payment fees are a percent from 0 to 100 and an amount per order.')
   const sources = Array.isArray(o.ad_spend?.sources) ? o.ad_spend.sources.filter((x: unknown) => x === 'meta') : []
-  return { version: 1, currency: o.currency, cogs, shipping, payment_fees: { percent, per_order: perOrder }, ad_spend: { sources }, updated_at: typeof o.updated_at === 'string' ? o.updated_at : new Date().toISOString() }
+  return { version: 1, currency: o.currency, cogs, shipping, handling, payment_fees: { percent, per_order: perOrder }, ad_spend: { sources }, updated_at: typeof o.updated_at === 'string' ? o.updated_at : new Date().toISOString() }
 }
 
 // null when there is no file, or one this CLI cannot read: no costs set.
@@ -84,20 +101,64 @@ function writeCostsFile(c: Costs) {
   const tmp = `${costsPath()}.tmp`
   writeFileSync(tmp, JSON.stringify({ ...c, updated_at: new Date().toISOString() }, null, 2) + '\n', { mode: 0o600 })
   renameSync(tmp, costsPath())
+  rememberCostBaseline(c)
 }
 
-const DEFAULT: Costs = { version: 1, currency: 'USD', cogs: { mode: 'shopify' }, shipping: { mode: 'none' }, payment_fees: { percent: 0, per_order: 0 }, ad_spend: { sources: [] }, updated_at: '' }
-export const COST_KEYS = ['currency', 'cogs', 'shipping', 'payment_fee_percent', 'payment_fee_per_order', 'ad_spend'] as const
+const emptyBaseline = (): CostBaseline => ({ shipping_amount: 0, shipping_percent: 0, handling_amount: 0, payment_fee_percent: 0, payment_fee_per_order: 0, ad_spend_meta: false, ad_spend_seen: 0 })
+
+export function readCostBaseline(): CostBaseline {
+  if (!existsSync(costsBaselinePath())) return emptyBaseline()
+  try {
+    const raw = JSON.parse(readFileSync(costsBaselinePath(), 'utf8')) as Partial<CostBaseline>
+    const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
+    return {
+      shipping_amount: n(raw.shipping_amount),
+      shipping_percent: n(raw.shipping_percent),
+      handling_amount: n(raw.handling_amount),
+      payment_fee_percent: n(raw.payment_fee_percent),
+      payment_fee_per_order: n(raw.payment_fee_per_order),
+      ad_spend_meta: raw.ad_spend_meta === true,
+      ad_spend_seen: n(raw.ad_spend_seen),
+    }
+  } catch {
+    return emptyBaseline()
+  }
+}
+
+// Baseline only ratchets up. A later 0.00 does not erase that this store normally carries the cost.
+export function rememberCostBaseline(c: Costs, seenAdSpend = 0) {
+  ensureHome()
+  const prev = readCostBaseline()
+  const next: CostBaseline = {
+    shipping_amount: Math.max(prev.shipping_amount, c.shipping.mode === 'per_order' ? c.shipping.amount : 0),
+    shipping_percent: Math.max(prev.shipping_percent, c.shipping.mode === 'percent' ? c.shipping.percent : 0),
+    handling_amount: Math.max(prev.handling_amount, c.handling.mode === 'per_order' ? c.handling.amount : 0),
+    payment_fee_percent: Math.max(prev.payment_fee_percent, c.payment_fees.percent),
+    payment_fee_per_order: Math.max(prev.payment_fee_per_order, c.payment_fees.per_order),
+    ad_spend_meta: prev.ad_spend_meta || c.ad_spend.sources.includes('meta'),
+    ad_spend_seen: Math.max(prev.ad_spend_seen, seenAdSpend),
+  }
+  const tmp = `${costsBaselinePath()}.tmp`
+  writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 })
+  renameSync(tmp, costsBaselinePath())
+  return next
+}
+
+const DEFAULT: Costs = { version: 1, currency: 'USD', cogs: { mode: 'shopify' }, shipping: { mode: 'none' }, handling: { mode: 'none' }, payment_fees: { percent: 0, per_order: 0 }, ad_spend: { sources: [] }, updated_at: '' }
+export const COST_KEYS = ['currency', 'cogs', 'shipping', 'handling', 'payment_fee_percent', 'payment_fee_per_order', 'ad_spend'] as const
 
 // One input at a time from the command line, into the whole file.
 //   currency USD | cogs shopify | cogs percent:35 | shipping none | shipping per_order:6.50 | shipping percent:4
+//   handling none | handling per_order:0.30
 //   payment_fee_percent 2.9 | payment_fee_per_order 0.30 | ad_spend meta | ad_spend none
 export function setCost(key: string, value: string): Costs {
   const c: any = structuredClone(readCosts() ?? DEFAULT)
+  if (!c.handling) c.handling = { mode: 'none' }
   const [mode, n] = value.split(':')
   if (key === 'currency') c.currency = value.trim().toUpperCase()
   else if (key === 'cogs') c.cogs = mode === 'percent' ? { mode, percent: Number(n) } : mode === 'shopify' ? { mode } : { mode: value }
   else if (key === 'shipping') c.shipping = mode === 'per_order' ? { mode, amount: Number(n) } : mode === 'percent' ? { mode, percent: Number(n) } : { mode: value }
+  else if (key === 'handling') c.handling = mode === 'per_order' ? { mode, amount: Number(n) } : { mode: value }
   else if (key === 'payment_fee_percent') c.payment_fees.percent = value
   else if (key === 'payment_fee_per_order') c.payment_fees.per_order = value
   else if (key === 'ad_spend') {

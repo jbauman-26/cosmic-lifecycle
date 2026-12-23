@@ -32,7 +32,7 @@ export async function buildDashboard(db: Tx, days = settingValue('metrics.defaul
     trust,
     checklist,
     checks: checks.map((c) => ({ name: String(c.check_name), status: String(c.status), detail: String(c.detail) })),
-    metrics: metrics.map((m) => ({ name: m.metric, title: m.title, unit: m.unit, value: m.value, status: m.status, detail: m.detail })),
+    metrics: metrics.map((m) => ({ name: m.metric, title: m.title, unit: m.unit, value: m.value, status: m.status, detail: m.detail, source: m.source, check: m.check, held_reason: m.held_reason })),
     revenue,
     findings: audit.findings,
     runs: runs.map((r) => ({ source: String(r.source), status: String(r.status), rows: Number(r.rows_written), startedAt: new Date(String(r.started_at)).toISOString(), detail: r.detail ? String(r.detail) : null })),
@@ -46,7 +46,7 @@ const STYLE = `<style>.grid{display:grid;grid-template-columns:repeat(auto-fill,
 
 export function dashboardHtml(d: Awaited<ReturnType<typeof buildDashboard>>) {
   const cards = d.metrics
-    .map((m) => `<div class="card"><div class="k">${esc(m.title)}</div><div class="v">${esc(m.status === 'ok' ? formatValue(m.unit, m.value) : 'no data')}</div></div>`)
+    .map((m) => `<div class="card"><div class="k">${esc(m.title)}</div><div class="v">${esc(m.status === 'ok' ? formatValue(m.unit, m.value) : m.status === 'held' ? 'held' : 'no data')}</div><div class="m">Source: ${esc(m.source ?? '')}. Check: ${esc(m.check === 'held' ? `held: ${m.held_reason ?? ''}` : m.check ?? '')}.</div></div>`)
     .join('')
   const checks = d.checks.map((c) => `<tr><td>${esc(c.name)}</td><td class="s ${esc(c.status)}">${esc(c.status)}</td><td>${esc(c.detail)}</td></tr>`).join('')
   const flows = d.revenue.flows

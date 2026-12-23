@@ -54,8 +54,8 @@ describe('contribution margin, in the shape the app reads', () => {
       await seed(db)
       const r: any = await runMetric(db, 'contribution_margin', 30)
       expect(r).toMatchObject({ metric: 'contribution_margin', days: 30, currency: 'USD', status: 'ok', value: 85.37, orders_without_cost: 1 })
-      expect(r.total).toEqual({ revenue: 162, cogs: 25, shipping: 13, payment_fees: 5.3, ad_spend: 33.33, cm1: 137, cm2: 118.7, cm3: 85.37 })
-      expect(r.rows).toEqual([{ day: DAY, ...r.total }])
+      expect(r.total).toEqual({ revenue: 162, cogs: 25, shipping: 13, handling: 0, payment_fees: 5.3, ad_spend: 33.33, cm1: 137, cm2: 118.7, cm3: 85.37 })
+      expect(r.rows).toEqual([{ day: DAY, ...r.total, status: 'ok', held_reason: null }])
       expect(r.included).toEqual(['Cost of goods from Shopify product costs', 'Shipping at 6.50 USD per order', 'Payment fees at 2.9% plus 0.30 USD per order', 'Meta Ads spend'])
       expect(r.missing).toEqual([])
       expect(r.trust).toMatchObject({ status: expect.any(String), line: expect.any(String) })
@@ -86,6 +86,9 @@ describe('contribution margin, in the shape the app reads', () => {
       setCost('ad_spend', 'none')
       r = await runMetric(db, 'contribution_margin', 30)
       expect(r.missing).toEqual(['Shipping', 'Ad spend: no ad source chosen'])
+      expect(r.status).toBe('held')
+      expect(r.value).toBeNull()
+      expect(String(r.held_reason)).toMatch(/shipping|ad spend/i)
       await db.query(`UPDATE fact_meta_ads_daily SET currency = 'EUR'`)
       setCost('ad_spend', 'meta')
       r = await runMetric(db, 'contribution_margin', 30)
@@ -114,12 +117,12 @@ describe('contribution margin, in the shape the app reads', () => {
 
   it('writes costs.json whole, private, in the app\'s shape, and refuses what the app refuses', () => {
     const c = setCost('currency', 'GBP')
-    expect(c).toMatchObject({ version: 1, currency: 'GBP', cogs: { mode: 'shopify' }, shipping: { mode: 'none' }, payment_fees: { percent: 0, per_order: 0 }, ad_spend: { sources: [] } })
+    expect(c).toMatchObject({ version: 1, currency: 'GBP', cogs: { mode: 'shopify' }, shipping: { mode: 'none' }, handling: { mode: 'none' }, payment_fees: { percent: 0, per_order: 0 }, ad_spend: { sources: [] } })
     expect(statSync(join(home, 'costs.json')).mode & 0o777).toBe(0o600)
     // A file the app wrote reads back the same.
     const app = { version: 1, currency: 'USD', cogs: { mode: 'per_product', items: [{ sku: 'A-1', unit_cost: 4.5 }], fallback_percent: null }, shipping: { mode: 'percent', percent: 4 }, payment_fees: { percent: 2.9, per_order: 0.3 }, ad_spend: { sources: ['meta'] }, updated_at: '2026-11-25T10:00:00.000Z' }
     writeFileSync(join(home, 'costs.json'), JSON.stringify(app))
-    expect(readCosts()).toEqual(app)
+    expect(readCosts()).toEqual({ ...app, handling: { mode: 'none' } })
     expect(() => setCost('currency', 'XXX')).toThrow(/Pick the currency/)
     expect(() => setCost('cogs', 'percent:140')).toThrow(/0 to 100/)
     expect(() => setCost('nope', '1')).toThrow(/Unknown cost/)

@@ -91,4 +91,4 @@ One definition per metric. Every built-in metric runs the same SQL every time, a
 
 ## Contribution margin inputs
 
-The margin metrics (`cogs`, `gross_margin`, `contribution_margin_before_ads`, `contribution_margin`, `contribution_margin_percent`, `cost_coverage`) read Shopify unit costs where a product has one (`lifecycle costs sync`) and the owner's rates in costs.json for the rest (`lifecycle costs set cogs percent:35`). A result lists what went in, what was missing and what was counted as zero, so an assumed cost is always visible.
+The margin metrics (`cogs`, `gross_margin`, `contribution_margin_before_ads`, `contribution_margin`, `contribution_margin_percent`, `cost_coverage`) read Shopify unit costs where a product has one (`lifecycle costs sync`) and the owner's rates in costs.json for the rest (`lifecycle costs set cogs percent:35`). A result lists what went in and what was missing. If a normally non-zero cost input such as handling, shipping or ad spend drops to 0.00, the contribution margin row is held with the reason instead of showing an inflated profit. Every printed metric states its source and whether it is checked or held.
