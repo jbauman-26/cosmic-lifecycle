@@ -379,7 +379,8 @@ describe('win ledger v1', { timeout: 60_000 }, () => {
     expect(doc).toMatch(/evidence_strength/)
     expect(doc).toMatch(/held_reason/)
     expect(doc).toMatch(/Held rows are listed after recorded rows/)
-    expect(doc).toContain('The skeleton records the held state and the reason it is given. It does not compute that check.')
+    expect(doc).toMatch(/store-order/)
+    expect(doc).toMatch(/costs\.json/)
     expect(doc).toMatch(/UNCONFIRMED: whether the CLI reads fee, shipping, handling and VAT/)
     for (const f of ['docs/design/win-ledger-v1.md', FIXTURE]) {
       expect(readFileSync(f, 'utf8'), f).not.toMatch(BANNED)

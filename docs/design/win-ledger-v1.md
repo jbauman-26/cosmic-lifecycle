@@ -38,9 +38,13 @@ Counts and percents in `test/fixtures/northwind/wins.json` are fixture figures. 
 
 Held rows are listed after recorded rows. Inside recorded rows, and again inside held rows, holdout (strength 2) comes before before and after (strength 1), then newer `recorded_at`. A held holdout therefore stays below every recorded row, including a recorded before and after. Evidence strength must not present a held margin as a result.
 
-The skeleton records the held state and the reason it is given. It does not compute that check. Fee, shipping, handling, and VAT are not read from order records here. A reason such as a handling fee that reads 0.00, or a missing VAT input, is stored because the caller supplied it.
+`wins add` reads the workspace store-order check for the metric's source. If that source is held, the row is stored as `held` even when the caller did not pass `--held`. The reason is the daily check detail. The row is not stored as a recorded win. Fee, shipping, handling, and VAT on Shopify order records are still not read here. A caller can still pass `--held` and `--held-reason` for a reason the check does not compute, such as a handling fee that reads 0.00.
 
-When the held row's metric reads a source the daily check compares with store orders (Klaviyo, Shopify, or GA4), `wins add` copies `held_since` from that record. It does not run the check again. The list prints `Held since YYYY-MM-DD: <reason>`. If the source is held and the record has no date, the row stores null and the list prints `Held since date unknown: <reason>`. A missing date is not filled in with today, and the row stays held. After the source matches store orders again, the record drops the date, and a new held row does not copy the old one. A recorded row is unchanged: it has no `held_since`. A held row for some other reason, such as a handling fee the caller named, also has no `held_since`.
+For a margin metric (`margin`, or a contribution margin name), `wins add` also reads `costs.json`. Missing costs, shipping left unset, or payment fees that read 0.00 hold the row. That hold has no `held_since`, because it is not a store-order date.
+
+When the held row's metric reads a source the daily check compares with store orders (Klaviyo, Shopify, or GA4), `wins add` copies `held_since` from that record. The list prints `Held since YYYY-MM-DD: <reason>`. If the source is held and the record has no date, the row stores null and the list prints `Held since date unknown: <reason>`. A missing date is not filled in with today, and the row stays held. After the source matches store orders again, the record drops the date, and a new held row does not copy the old one. A recorded row is unchanged: it has no `held_since`. A held row for some other reason, such as a handling fee the caller named, also has no `held_since`.
+
+Every printed number, in `wins add` and `wins list`, includes `Source:` and `Status: recorded` or `Status: held`.
 
 ## The two methods
 
@@ -63,14 +67,26 @@ cosmic wins add CHANGE --kind flow|campaign|fix --method holdout|before_after --
 
 `wins add` refuses a missing or unknown method before it writes. It also refuses a number with a blank source, a unit other than count, percent, or ratio, a held row with no reason, a recorded row that carries a held reason, a window that is not two real dates with the end on or after the start, and a second copy of the same change, method, and metric.
 
-`--held` sets `status` to `held`. `--held-reason` is the required words. Passing a reason without `--held` is refused, because that would store a reason on a recorded win. `--window-start` and `--window-end` set the window. For a before and after margin, `--value` is the after number and `--compare-label before` is the before number.
+`--held` sets `status` to `held`. `--held-reason` is the required words. Passing a reason without `--held` is refused, because that would store a reason on a recorded win. `--window-start` and `--window-end` set the window. For a before and after margin, `--value` is the after number and `--compare-label before` is the before number. Explicit values and sources stay as given.
+
+When the workspace has local store data and a margin number is left out, `wins add` fills contribution margin percent from that window. The before number, when left out on a before and after row, comes from the equal-length window that ends the day before `window.start`. The source then names that workspace window.
+
+## test_brand workflow
+
+Northwind is the `test_brand` fixture in `test/fixtures/northwind/`. Counts in that fixture are not from a business. The Day 30 path uses a local workspace only:
+
+1. Set up a local database. Seed Northwind store orders and run the daily check so store orders match.
+2. Set margin cost inputs in `costs.json`.
+3. Record one change with `cosmic wins add`, giving margin before, margin after, `--window-start`, `--window-end`, and `--method before_after` or `holdout`.
+4. `cosmic wins list` shows the recorded row with source, method label, window, before and after margin, and `Status: recorded`.
+5. If the store-order check later fails, the same add stores `held` with `Held since YYYY-MM-DD: <reason>` from the recorded date, or `Held since date unknown: <reason>` when no date was recorded. Held rows list after recorded rows.
+6. A call with no evidence method exits non-zero and writes nothing.
 
 MCP tool `list_wins` is read only (`readOnlyHint: true`). It returns the same JSON as `wins list`, including `status`, `held_reason`, `held_since`, and `window`, plus `list`, the same text `wins list` prints. There is no MCP write. That matches `owner_notes`: the server lists local records, and the CLI is what adds them. The server comment in `src/mcp.ts` stays true: this tool does not sync, connect, or send.
 
 ## Out of scope
 
-- Computing the result from tables in the database. v1 stores the number the owner records and the source they name.
-- A trust line from `cosmic reconcile`. These rows are not checked against a source of truth.
+- A trust line from `cosmic reconcile` printed beside the win. The row stores `recorded` or `held` from the store-order check. It does not copy the metric trust line.
 - Statistics, sample size rules, or a claim that a gap is causal lift.
 - Currency. A margin is a `percent` or a `ratio`. There is no currency unit, no prices, and no revenue figure.
 - Customer names or other personal data.
@@ -81,7 +97,7 @@ MCP tool `list_wins` is read only (`readOnlyHint: true`). It returns the same JS
 
 ## Open questions
 
-UNCONFIRMED: whether a later version should fill `result` by running a verified metric over a window the owner names, and then attach that metric's trust line beside the source.
+UNCONFIRMED: whether a later version should attach that metric's trust line beside the source. v1 can fill a missing margin number from the workspace window. It does not attach the trust line.
 
 UNCONFIRMED: whether one win should hold more than one result metric. v1 holds one result and an optional comparison.
 
@@ -91,4 +107,4 @@ UNCONFIRMED: how an owner shows that a holdout group was actually held out. v1 r
 
 UNCONFIRMED: whether wins should ever sync to Starstead Cloud. v1 keeps `wins.json` on this machine only.
 
-UNCONFIRMED: whether the CLI reads fee, shipping, handling and VAT inputs from Shopify order records. The skeleton records the held state and the reason it is given. It does not compute that check.
+UNCONFIRMED: whether the CLI reads fee, shipping, handling and VAT inputs from Shopify order records. v1 reads `costs.json` and the store-order check. It does not read those fields from order records.

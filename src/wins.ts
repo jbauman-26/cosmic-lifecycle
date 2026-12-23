@@ -1,9 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
+import { readCosts } from './costs.js'
 import type { Tx } from './db.js'
 import { CliError } from './errors.js'
-import { ALL_METRICS } from './metrics.js'
+import { computeMargin } from './margin.js'
+import { ALL_METRICS, MARGIN_METRICS } from './metrics.js'
 import { appHome } from './paths.js'
 import { storeOrderHeld } from './reconcile.js'
 
@@ -201,16 +203,123 @@ function parseHeldSince(status: WinStatus, raw: WinInput): string | null | undef
   return parseDay(String(raw.held_since), 'Held since')
 }
 
+// Short name `margin` is the ledger word for contribution margin percent. It is not a verified metric id.
+const MARGIN_ALIAS = 'margin'
+
+function metricNeeds(metric: string | undefined): readonly string[] | undefined {
+  if (!metric) return undefined
+  if (metric === MARGIN_ALIAS) return ['shopify']
+  return ALL_METRICS.find((m) => m.name === metric)?.needs
+}
+
+function isMarginMetric(metric: string | undefined): boolean {
+  if (!metric) return false
+  if (metric === MARGIN_ALIAS) return true
+  return MARGIN_METRICS.some((m) => m.name === metric)
+}
+
+function clipReason(reason: string): string {
+  const text = reason.replace(/\s+/g, ' ').trim()
+  return text.length > 300 ? text.slice(0, 300) : text
+}
+
+// Missing or zeroed cost inputs make a margin unread. The reason names the input. No date is invented.
+function marginCostHold(): string | null {
+  const costs = readCosts()
+  if (!costs) return 'No costs are set for this store'
+  if (costs.cogs.mode === 'percent' && costs.cogs.percent === 0) return 'Cost of goods reads 0.00'
+  if (costs.shipping.mode === 'none') return 'Shipping input missing'
+  if (costs.shipping.mode === 'per_order' && costs.shipping.amount === 0) return 'Shipping reads 0.00'
+  if (costs.shipping.mode === 'percent' && costs.shipping.percent === 0) return 'Shipping reads 0.00'
+  if (!costs.payment_fees.percent && !costs.payment_fees.per_order) return 'Payment fees read 0.00'
+  return null
+}
+
+export type WinCheck = {
+  held: boolean
+  reason: string | null
+  // Undefined: this hold is not a store-order hold, so the row must not carry held_since.
+  // Null: the source is held and the daily check recorded no date.
+  heldSince: string | null | undefined
+}
+
+// Read the workspace check for this metric. A held store-order source wins over a cost hold,
+// because that is the check that records held_since. Never invent a date.
+export async function evaluateWinCheck(db: Tx, metric: string | undefined): Promise<WinCheck> {
+  const needs = metricNeeds(metric)
+  if (needs) {
+    const held = await storeOrderHeld(db, needs)
+    if (held) return { held: true, reason: clipReason(held.reason) || 'source stopped matching store orders', heldSince: held.since }
+  }
+  if (isMarginMetric(metric)) {
+    const costReason = marginCostHold()
+    if (costReason) return { held: true, reason: costReason, heldSince: undefined }
+  }
+  return { held: false, reason: null, heldSince: undefined }
+}
+
 // The date the daily check stored when this metric's source stopped matching store orders.
 // Undefined: that source is not currently held, so a new row must not copy an old date.
 // Null: the source is held and the record has no date. Never invent one, and never treat that as recorded.
 export async function heldSinceForMetric(db: Tx, metric: string | undefined): Promise<string | null | undefined> {
-  if (!metric) return undefined
-  const known = ALL_METRICS.find((m) => m.name === metric)
-  if (!known) return undefined
-  const held = await storeOrderHeld(db, known.needs)
+  const needs = metricNeeds(metric)
+  if (!needs) return undefined
+  const held = await storeOrderHeld(db, needs)
   if (!held) return undefined
   return held.since
+}
+
+function dayShift(day: string, delta: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + delta * 86400000).toISOString().slice(0, 10)
+}
+
+function inclusiveDays(start: string, end: string): number {
+  return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000) + 1
+}
+
+async function marginPercentInWindow(db: Tx, start: string, end: string): Promise<number | null> {
+  const computed = await computeMargin(db, start, inclusiveDays(start, end))
+  if (computed.status !== 'ok') return null
+  const rows = computed.rows.filter((row) => row.day >= start && row.day <= end)
+  const revenue = rows.reduce((sum, row) => sum + row.revenue, 0)
+  const cm3 = rows.reduce((sum, row) => sum + row.cm3, 0)
+  if (!(revenue > 0)) return null
+  return Math.round((cm3 / revenue) * 1000000) / 10000
+}
+
+function valueMissing(v: number | string | undefined): boolean {
+  return v === undefined || v === ''
+}
+
+// When the workspace has local store data and the caller left a margin number out, fill it
+// from contribution margin percent over the named window. Explicit CLI inputs stay as given.
+export async function fillWinFromWorkspace(db: Tx, input: AddWinInput): Promise<AddWinInput> {
+  if (!isMarginMetric(input.metric)) return input
+  const start = (input.windowStart ?? '').trim()
+  const end = (input.windowEnd ?? '').trim()
+  if (!start || !end) return input
+  const next = { ...input }
+  if (valueMissing(next.value)) {
+    const after = await marginPercentInWindow(db, start, end)
+    if (after !== null) {
+      next.value = after
+      next.unit = next.unit ?? 'percent'
+      next.source = next.source || `contribution margin percent from this workspace, ${start} to ${end}`
+    }
+  }
+  if (input.method === 'before_after' && valueMissing(next.compareValue)) {
+    const length = inclusiveDays(start, end)
+    const beforeEnd = dayShift(start, -1)
+    const beforeStart = dayShift(beforeEnd, -(length - 1))
+    const before = await marginPercentInWindow(db, beforeStart, beforeEnd)
+    if (before !== null) {
+      next.compareLabel = next.compareLabel || 'before'
+      next.compareValue = before
+      next.compareUnit = next.compareUnit ?? next.unit ?? 'percent'
+      next.compareSource = next.compareSource || `contribution margin percent from this workspace, ${beforeStart} to ${beforeEnd}`
+    }
+  }
+  return next
 }
 
 function parseWindow(raw: { start?: string; end?: string } | null | undefined): WinWindow | null {
@@ -345,16 +454,30 @@ export function addWin(input: AddWinInput): Win {
   return win
 }
 
+function statusWord(status: WinStatus): string {
+  switch (status) {
+    case 'recorded':
+      return 'recorded'
+    case 'held':
+      return 'held'
+    default: {
+      const unexpected: never = status
+      throw bad(`A row status is recorded or held. Got ${String(unexpected)}.`)
+    }
+  }
+}
+
 function formatOne(w: Win): string {
+  const status = statusWord(w.status)
   const lines = [
     w.status === 'held'
       ? `[${w.id}] Held. ${w.evidence_label}. ${w.kind}: ${w.change}`
       : `[${w.id}] ${w.evidence_label}. ${w.kind}: ${w.change}`,
     w.method === 'before_after'
-      ? `  after, ${w.metric}: ${w.result.value} ${w.result.unit}. Source: ${w.result.source}.`
-      : `  ${w.metric}: ${w.result.value} ${w.result.unit}. Source: ${w.result.source}.`,
+      ? `  after, ${w.metric}: ${w.result.value} ${w.result.unit}. Source: ${w.result.source}. Status: ${status}.`
+      : `  ${w.metric}: ${w.result.value} ${w.result.unit}. Source: ${w.result.source}. Status: ${status}.`,
   ]
-  if (w.comparison) lines.push(`  ${w.comparison.label}: ${w.comparison.value} ${w.comparison.unit}. Source: ${w.comparison.source}.`)
+  if (w.comparison) lines.push(`  ${w.comparison.label}: ${w.comparison.value} ${w.comparison.unit}. Source: ${w.comparison.source}. Status: ${status}.`)
   if (w.window) lines.push(`  Window: ${w.window.start} to ${w.window.end}.`)
   if (w.status === 'held' && w.held_reason) {
     if (w.held_since) lines.push(`  Held since ${w.held_since}: ${w.held_reason}.`)

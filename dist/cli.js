@@ -52,7 +52,7 @@ import { defaultDays, metricCandidates } from './metrics.js';
 import { recordCustomQuery } from './query.js';
 import { basename, join, resolve } from 'node:path';
 import { addNote, notesFor, NOTES_RULE, readNotes, removeNote } from './notes.js';
-import { addWin, formatWins, heldSinceForMetric, listWins, WINS_RULE } from './wins.js';
+import { addWin, evaluateWinCheck, fillWinFromWorkspace, formatWins, listWins, WINS_RULE } from './wins.js';
 import { checkSettings, lastLoaded, loadCharges, loadOrders, pipelineQuery } from './pipeline.js';
 import { syncFromPipeline } from './pipeline-sync.js';
 import { spawnSync } from 'node:child_process';
@@ -1484,18 +1484,54 @@ wins.command('add').argument('<change...>').description('Record one change and i
     .option('--held-reason <text>', 'why the row is held. Refused on a recorded row')
     .option('--example', 'mark the row as an example that is not from a business')
     .action(run(async (words, opts) => {
+    let held = opts.held === true;
+    let heldReason = opts.heldReason;
     let heldSince;
-    if (opts.held === true) {
-        const db = await openIfSetUp();
-        if (db) {
-            try {
-                const looked = await heldSinceForMetric(db, opts.metric);
-                if (looked !== undefined)
-                    heldSince = looked;
+    let value = opts.value;
+    let unit = opts.unit;
+    let source = opts.source;
+    let compareLabel = opts.compareLabel;
+    let compareValue = opts.compareValue;
+    let compareUnit = opts.compareUnit;
+    let compareSource = opts.compareSource;
+    const db = await openIfSetUp();
+    if (db) {
+        try {
+            await migrateIfFree(db, 'wins add');
+            const filled = await fillWinFromWorkspace(db, {
+                change: words.join(' '),
+                kind: opts.kind,
+                method: opts.method,
+                metric: opts.metric,
+                value,
+                unit,
+                source,
+                compareLabel,
+                compareValue,
+                compareUnit,
+                compareSource,
+                windowStart: opts.windowStart,
+                windowEnd: opts.windowEnd,
+            });
+            value = filled.value;
+            unit = filled.unit;
+            source = filled.source;
+            compareLabel = filled.compareLabel;
+            compareValue = filled.compareValue;
+            compareUnit = filled.compareUnit;
+            compareSource = filled.compareSource;
+            const check = await evaluateWinCheck(db, opts.metric);
+            // A source that stopped matching store orders, or a missing margin cost, is not a verified win.
+            // Leave an explicit --held-reason without --held alone, so that call is still refused.
+            if (check.held && !held && !opts.heldReason) {
+                held = true;
+                heldReason = check.reason ?? undefined;
             }
-            finally {
-                await db.close();
-            }
+            if (held && check.heldSince !== undefined)
+                heldSince = check.heldSince;
+        }
+        finally {
+            await db.close();
         }
     }
     const win = addWin({
@@ -1503,17 +1539,17 @@ wins.command('add').argument('<change...>').description('Record one change and i
         kind: opts.kind,
         method: opts.method,
         metric: opts.metric,
-        value: opts.value,
-        unit: opts.unit,
-        source: opts.source,
-        compareLabel: opts.compareLabel,
-        compareValue: opts.compareValue,
-        compareUnit: opts.compareUnit,
-        compareSource: opts.compareSource,
+        value,
+        unit,
+        source,
+        compareLabel,
+        compareValue,
+        compareUnit,
+        compareSource,
         windowStart: opts.windowStart,
         windowEnd: opts.windowEnd,
-        held: opts.held === true,
-        heldReason: opts.heldReason,
+        held,
+        heldReason,
         heldSince,
         example: opts.example === true,
     });

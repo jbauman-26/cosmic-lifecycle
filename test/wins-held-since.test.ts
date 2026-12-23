@@ -187,7 +187,7 @@ describe('win ledger held rows show the stopped-matching date', { timeout: 120_0
     expect(parsed.wins[0]?.held_since ?? null).toBeNull()
   })
 
-  it('leaves a recorded row unchanged while its source is held', async () => {
+  it('marks a row held when its source is held, even if the caller did not pass --held', async () => {
     await withStore(async (db) => {
       await seed(db, fx.sourceOrdersWhenMatched)
       await reconcile(db, T(fx.matchedOn), ws)
@@ -199,17 +199,15 @@ describe('win ledger held rows show the stopped-matching date', { timeout: 120_0
     const added = addWin('Northwind Klaviyo orders recorded', null)
     expect(added.status, added.stderr).toBe(0)
     const row = listed()
-    const recorded = row.wins.find((w) => w.change === 'Northwind Klaviyo orders recorded')
-    expect(recorded?.status).toBe('recorded')
-    expect(recorded?.held_reason ?? null).toBeNull()
-    expect(recorded?.held_since ?? null).toBeNull()
-    expect(row.text).not.toContain('Held since')
-    expect(row.text).not.toContain('date unknown')
-    expect(row.text).not.toContain(fx.stoppedOn)
+    const held = row.wins.find((w) => w.change === 'Northwind Klaviyo orders recorded')
+    expect(held?.status).toBe('held')
+    expect(held?.held_since).toBe(fx.stoppedOn)
+    expect(held?.held_reason).toMatch(/Klaviyo|store orders|orders/i)
+    expect(row.text).toContain(`Held since ${fx.stoppedOn}:`)
+    expect(row.text).toContain('Status: held.')
     const mcp = JSON.parse(await mcpText()) as { wins: ListedWin[] }
-    expect(mcp.wins[0]?.status).toBe('recorded')
-    expect(mcp.wins[0]?.held_since ?? null).toBeNull()
-    expect(mcp.wins[0]?.held_reason ?? null).toBeNull()
+    expect(mcp.wins[0]?.status).toBe('held')
+    expect(mcp.wins[0]?.held_since).toBe(fx.stoppedOn)
   })
 
   it('does not keep a stale stopped-matching date on a new row after the source matches again', async () => {
