@@ -470,6 +470,7 @@ cosmic connect snapchat-ads --account ID --client-id ID --secret-env NAME --refr
 cosmic connect tiktok-ads --account ID --app-id ID --token-env NAME
 cosmic connect pinterest-ads --account ID --client-id ID --secret-env NAME --refresh-token-env NAME
 cosmic sync [--since DATE] [--only SOURCE[,SOURCE]] [--cloud]
+cosmic resync [--only SOURCE[,SOURCE]]
 cosmic disconnect SOURCE [--delete-data]
 cosmic schema [TABLE] [--cloud]
 cosmic query "SELECT ..." [--cloud]
@@ -480,7 +481,7 @@ cosmic metrics save NAME --sql 'SELECT ...' [--title TEXT] [--unit count|usd|per
 cosmic metrics delete NAME
 cosmic metrics run NAME... --all-stores|--stores A,B --currency USD [--rate-date DATE] [--rate EUR=0.91]
 cosmic costs show|set KEY VALUE|products CSV [--fallback PCT]|sync
-cosmic sources list [--cloud]|catalog [--type TYPE]|import NAME --csv FILE [--date-column NAME]
+cosmic sources list [--cloud]|catalog [--type TYPE]|check|import NAME --csv FILE [--date-column NAME]
 cosmic tools catalog [--query TEXT]|providers|run TOOL [--input JSON] [--wait] [--timeout SECONDS] [--out FILE]|get RUN [--out FILE]|abort RUN|runs
 cosmic exec [--yes] -- COMMAND [ARGS]   (the command gets every saved key; scripts and agents need --yes)
 cosmic serve [--port N]

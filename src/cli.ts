@@ -38,6 +38,7 @@ import { accountSkillFiles, assertSlug, readSkillDir, skillsStatus, syncSkills, 
 import { feedbackUrl, openUrl } from './feedback.js'
 import { assertPack, deleteMetric, describeMetric, formatValue, listAllMetrics, runMetric, saveMetric, UNITS } from './metrics.js'
 import { ALL_NATIVE, CUSTOM_SOURCE_NOTE, EASY_SETUP, kitPrompt, sourceStatus } from './sources-catalog.js'
+import { AUTH_HELD_EXIT, connectionStatus, formatConnectionReport, missingAuthSources } from './connection-status.js'
 import type { Config } from './config.js'
 import { startMcp } from './mcp.js'
 import { DEMO_BANNER, DEMO_TYPES, demoFor, runDemo, runTypeDemo, type DemoType } from './demo.js'
@@ -566,36 +567,9 @@ export function storeKeyer(): Keyer | null {
   return key ? keyer(key) : null
 }
 
-program.command('sync').description('Pull fresh totals from connected sources, then reconcile')
-  .option('--since <date>', 'start of the Klaviyo report window')
-  .option('--only <source>', `sync only this built-in source: ${NATIVE.join(', ')} (repeatable, or a comma list)`, collectList)
-  .option('--cloud', 'start the sync on Starstead Cloud instead of on this machine. It returns at once. Needs cosmic login')
-  .option('--export-wait <seconds>', 'for a large Shopify store, seconds to wait for its bulk export before leaving it for the next sync')
-  .option('--full', 'for Shopify, read the whole order history now instead of only the orders changed since the last sync')
-  .action(run(async (opts) => {
-  if (opts.exportWait !== undefined && !(Number.isInteger(Number(opts.exportWait)) && Number(opts.exportWait) >= 0 && Number(opts.exportWait) <= 3600)) {
-    throw new CliError('Use a whole number of seconds from 0 to 3600.', 'cosmic sync --only shopify --export-wait 120', 'bad_value')
-  }
-  if (opts.cloud) {
-    const client = new CloudClient()
-    const only = parseOnly(opts.only)
-    let r: { started: string[]; already_running: string[] }
-    if (only) {
-      const wanted = (await client.store()).connections.filter((c) => only.includes(c.source_id as (typeof only)[number]))
-      if (!wanted.length) throw new CliError(`Not connected on Starstead Cloud: ${only.join(', ')}.`, 'cosmic sources list --cloud', 'not_connected')
-      r = { started: [], already_running: [] }
-      for (const c of wanted) {
-        const one = await client.sync(c.id)
-        r.started.push(...one.started)
-        r.already_running.push(...one.already_running)
-      }
-    } else {
-      r = await client.sync()
-    }
-    emit(format(), { cloud: true, started: r.started, alreadyRunning: r.already_running }, () => [`Starstead Cloud started ${r.started.length} sync${r.started.length === 1 ? '' : 's'}${r.already_running.length ? `. ${r.already_running.length} already running` : ''}.`, 'It runs on Cloud and finishes on its own. Check it with: cosmic logs --cloud'].join('\n'))
-    return
-  }
-  await withWriteLock('sync', async () => {
+type SyncOpts = { since?: string; only?: string[]; cloud?: boolean; exportWait?: string; full?: boolean }
+
+async function runLocalSync(opts: SyncOpts) {
   const config = readConfig()
   const only = parseOnly(opts.only)
   const shopifySecret = getSecret('shopify-client-secret')
@@ -784,6 +758,43 @@ program.command('sync').description('Pull fresh totals from connected sources, t
         }
       }
     }
+    return { results, reconcile: check, pipeline, failed }
+  } finally {
+    await db.close()
+  }
+}
+
+program.command('sync').description('Pull fresh totals from connected sources, then reconcile')
+  .option('--since <date>', 'start of the Klaviyo report window')
+  .option('--only <source>', `sync only this built-in source: ${NATIVE.join(', ')} (repeatable, or a comma list)`, collectList)
+  .option('--cloud', 'start the sync on Starstead Cloud instead of on this machine. It returns at once. Needs cosmic login')
+  .option('--export-wait <seconds>', 'for a large Shopify store, seconds to wait for its bulk export before leaving it for the next sync')
+  .option('--full', 'for Shopify, read the whole order history now instead of only the orders changed since the last sync')
+  .action(run(async (opts) => {
+  if (opts.exportWait !== undefined && !(Number.isInteger(Number(opts.exportWait)) && Number(opts.exportWait) >= 0 && Number(opts.exportWait) <= 3600)) {
+    throw new CliError('Use a whole number of seconds from 0 to 3600.', 'cosmic sync --only shopify --export-wait 120', 'bad_value')
+  }
+  if (opts.cloud) {
+    const client = new CloudClient()
+    const only = parseOnly(opts.only)
+    let r: { started: string[]; already_running: string[] }
+    if (only) {
+      const wanted = (await client.store()).connections.filter((c) => only.includes(c.source_id as (typeof only)[number]))
+      if (!wanted.length) throw new CliError(`Not connected on Starstead Cloud: ${only.join(', ')}.`, 'cosmic sources list --cloud', 'not_connected')
+      r = { started: [], already_running: [] }
+      for (const c of wanted) {
+        const one = await client.sync(c.id)
+        r.started.push(...one.started)
+        r.already_running.push(...one.already_running)
+      }
+    } else {
+      r = await client.sync()
+    }
+    emit(format(), { cloud: true, started: r.started, alreadyRunning: r.already_running }, () => [`Starstead Cloud started ${r.started.length} sync${r.started.length === 1 ? '' : 's'}${r.already_running.length ? `. ${r.already_running.length} already running` : ''}.`, 'It runs on Cloud and finishes on its own. Check it with: cosmic logs --cloud'].join('\n'))
+    return
+  }
+  await withWriteLock('sync', async () => {
+    const { results, reconcile: check, pipeline, failed } = await runLocalSync(opts)
     // One JSON document per command, so an agent can parse stdout whole.
     emit(format(), { results, reconcile: check, ...(pipeline.length ? { pipeline } : {}) }, () => [
       ...results.map((r) => `${r.source}: ${r.status}, ${r.rows} rows${r.detail ? `. ${r.detail}` : ''}${r.code ? ` (${r.code})` : ''}`),
@@ -793,11 +804,50 @@ program.command('sync').description('Pull fresh totals from connected sources, t
     ].join('\n'))
     // A pipeline schema whose database could not be read fails the sync too, so a scheduled job sees it.
     if (results.some((r) => r.status === 'failed') || pipeline.some((p) => p.status === 'failed')) process.exitCode = 1
-  } finally {
-    await db.close()
-  }
   })
 }))
+
+async function loadChecks() {
+  let config: Config | null = null
+  try {
+    config = readConfig()
+  } catch {
+    config = null
+  }
+  const db = config ? await openDb().catch(() => null) : null
+  try {
+    return { config, sources: await connectionStatus(config, db) }
+  } finally {
+    await db?.close()
+  }
+}
+
+program.command('resync').description('Refresh connected sources now and print last-synced time, auth status, and row-count delta')
+  .option('--only <source>', `resync only this built-in source: ${NATIVE.join(', ')} (repeatable, or a comma list)`, collectList)
+  .addHelpText('after', '\nExit codes: 0 the refresh finished, 3 a source is held because auth is missing, expired, revoked, or lacks permission, 1 bad input or an error.')
+  .action(run(async (opts) => {
+    const only = parseOnly(opts.only)
+    await withWriteLock('resync', async () => {
+      const before = await loadChecks()
+      const missing = missingAuthSources(before.sources, only)
+      if (missing.length) {
+        emit(format(), { held: true, sources: before.sources, missing: missing.map((s) => s.slug) }, () => formatConnectionReport(before.sources, { held: true }))
+        process.exitCode = AUTH_HELD_EXIT
+        return
+      }
+      const ran = await runLocalSync({ only: opts.only })
+      const after = await loadChecks()
+      const authFailed = ran.results.filter((r) => r.status === 'failed' && (r.code === 'key_rejected' || (r.code ?? '').endsWith('_permission') || r.code === 'scope_denied'))
+      const held = after.sources.some((s) => s.held && (!only || only.includes(s.slug as never))) || authFailed.length > 0
+      emit(format(), { held, sources: after.sources, results: ran.results, reconcile: ran.reconcile, ...(ran.pipeline.length ? { pipeline: ran.pipeline } : {}) }, () => [
+        formatConnectionReport(after.sources, { held }),
+        '',
+        ...ran.results.map((r) => `${r.source}: ${r.status}, ${r.rows} rows${r.detail ? `. ${r.detail}` : ''}${r.code ? ` (${r.code})` : ''}`),
+      ].join('\n'))
+      if (held) process.exitCode = AUTH_HELD_EXIT
+      else if (ran.results.some((r) => r.status === 'failed') || ran.pipeline.some((p) => p.status === 'failed')) process.exitCode = 1
+    })
+  }))
 
 program.command('disconnect').argument('<source>', `${NATIVE.join(', ')}, a warehouse source, or pipeline:SCHEMA`)
   .description('Forget a source: its settings and saved keys. Loaded data is kept unless --delete-data')
@@ -1191,25 +1241,20 @@ sources
   }))
 sources.command('list', { isDefault: true }).description('Which sources are connected, and when each last synced. The default for cosmic sources').argument('[unknown]').option('--cloud', CLOUD_FLAG).action(run(async (unknown: string | undefined, opts) => {
   // As the default subcommand, list also receives a mistyped subcommand: name it, and the real ones.
-  if (unknown) throw new CliError(`Unknown sources command: ${unknown}.`, 'Use cosmic sources catalog, cosmic sources list or cosmic sources import NAME --csv FILE', 'bad_value')
+  if (unknown) throw new CliError(`Unknown sources command: ${unknown}.`, 'Use cosmic sources catalog, cosmic sources list, cosmic sources check or cosmic sources import NAME --csv FILE', 'bad_value')
   if (opts.cloud) {
     const r = (await new CloudClient().store()).connections.map((c) => ({ slug: c.source_id, name: c.source_name ?? c.source_id, connected: true, lastSync: c.last_success_at ?? null, lastStatus: c.status ?? null, statusCode: c.status_code ?? null, freshness: c.freshness ?? null, nextSync: c.next_sync_at ?? null, next: null }))
     emit(format(), r, () => r.map((s) => `connected     ${s.name}, last good sync ${clock(s.lastSync)} (${s.lastStatus ?? 'unknown'}${s.statusCode ? `, ${s.statusCode}` : ''})`).join('\n') || 'No sources are connected on Starstead Cloud yet.')
     return
   }
-  let config: Config | null = null
-  try {
-    config = readConfig()
-  } catch {
-    config = null
-  }
-  const db = config ? await openDb().catch(() => null) : null
-  try {
-    const r = await sourceStatus(config, (slug) => Boolean(getSecret(SECRET_FOR[slug]!)), db)
-    emit(format(), r, () => [...r.map((s) => `${s.connected ? 'connected    ' : 'not connected'} ${s.name}${s.lastSync ? `, last sync ${s.lastSync} (${s.lastStatus})` : ''}${s.next ? `\n    Next: ${s.next}` : ''}`), ...(r.some((s) => !s.connected) ? ['', EASY_SETUP] : [])].join('\n'))
-  } finally {
-    await db?.close()
-  }
+  const { sources: r } = await loadChecks()
+  emit(format(), r, () => [...r.map((s) => formatConnectionReport([s])), ...(r.some((s) => !s.connected && !s.held) ? ['', EASY_SETUP] : [])].join('\n'))
+}))
+sources.command('check').description('Per-source last-synced time, auth or permission status, and row-count delta since the last sync').action(run(async () => {
+  const { sources: r } = await loadChecks()
+  const held = r.some((s) => s.held)
+  emit(format(), { held, sources: r }, () => formatConnectionReport(r, { held }))
+  if (held) process.exitCode = AUTH_HELD_EXIT
 }))
 
 const report = program.command('report').description('Reports, each with a trust line')
@@ -1864,7 +1909,7 @@ program.command('status').description('One-screen summary: setup, sources, trust
   }
   const db = config ? await openDb().catch(() => null) : null
   try {
-    const sources = await sourceStatus(config, (slug) => Boolean(getSecret(SECRET_FOR[slug]!)), db)
+    const sources = await connectionStatus(config, db)
     const trust = db ? await trustLine(db).catch(() => null) : null
     const update = await checkForUpdate()
     const checklist = await loadChecklist(db, config)
@@ -1873,7 +1918,7 @@ program.command('status').description('One-screen summary: setup, sources, trust
     emit(format(), out, () => [
       `lifecycle ${VERSION}${update.newer ? `  (update available: ${update.latest}. To get it, ${UPDATE_HINT})` : ''}`,
       config ? `Database: ${config.database.kind}` : 'Not set up. Run cosmic init, or follow cosmic docs quickstart',
-      ...sources.map((s) => `${s.connected ? 'connected    ' : 'not connected'} ${s.name}${s.lastSync ? `, last sync ${s.lastSync.slice(0, 16).replace('T', ' ')}` : ''}`),
+      ...sources.map((s) => formatConnectionReport([s])),
       trust ? `Trust: ${trust.line}` : '',
       shopifyExport?.state === 'running' ? `Shopify order export: ${shopifyExport.ordersExported}${shopifyExport.ordersExpected ? ` of about ${shopifyExport.ordersExpected}` : ''} orders so far. The next sync picks it up.` : '',
       `Daily sync: ${config?.deploy?.repo ?? 'not deployed. cosmic deploy --repo OWNER/NAME'}`,
