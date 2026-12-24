@@ -37,14 +37,15 @@ import { addKit, ensureRegistry, listKits, searchKits, showKit, validateRegistry
 import { accountSkillFiles, assertSlug, readSkillDir, skillsStatus, syncSkills, uninstallSkills } from './skills.js';
 import { feedbackUrl, openUrl } from './feedback.js';
 import { assertPack, deleteMetric, describeMetric, formatValue, listAllMetrics, runMetric, saveMetric, UNITS } from './metrics.js';
-import { ALL_NATIVE, CUSTOM_SOURCE_NOTE, EASY_SETUP, kitPrompt, sourceStatus } from './sources-catalog.js';
+import { ALL_NATIVE, CUSTOM_SOURCE_NOTE, EASY_SETUP, kitPrompt } from './sources-catalog.js';
+import { AUTH_HELD_EXIT, connectionStatus, formatConnectionReport, missingAuthSources } from './connection-status.js';
 import { startMcp } from './mcp.js';
 import { DEMO_BANNER, DEMO_TYPES, demoFor, runDemo, runTypeDemo } from './demo.js';
 import { deploy, deployLogs, deployPlan, deployRun, deployRunById, deployStatus, followRun, warehouseSecrets, writeProject } from './deploy.js';
 import { defaultOf, getSetting, listSettings, setSetting, unsetSetting } from './config.js';
 import { COSMIC_CLOUD_TOKEN_ENV, credentialsPath, deleteSecret, getSavedSecret, readJson, saveJson, secretStatus, setSecret, useKeychain, SECRET_NAMES } from './secrets.js';
 import { buildDashboard, dashboardHtml } from './dashboard.js';
-import { SECRET_FOR, checklistLines, loadChecklist } from './checklist.js';
+import { checklistLines, loadChecklist } from './checklist.js';
 import { checkForUpdate, UPDATE_HINT } from './update.js';
 import { tryWriteLock, withWriteLock } from './lock.js';
 import { trustLine, reconcileExit } from './reconcile.js';
@@ -577,6 +578,220 @@ export function storeKeyer() {
     }
     return key ? keyer(key) : null;
 }
+async function runLocalSync(opts) {
+    const config = readConfig();
+    const only = parseOnly(opts.only);
+    const shopifySecret = getSecret('shopify-client-secret');
+    const key = getSecret('klaviyo-read-key');
+    const ga4Secret = getSecret('ga4-client-secret');
+    const ga4Refresh = getSecret('ga4-refresh-token');
+    const stripeKey = getSecret('stripe-read-key');
+    const metaToken = getSecret('meta-ads-token');
+    const hubspotToken = getSecret('hubspot-token');
+    const gadsSecret = getSecret('google-ads-client-secret');
+    const gadsRefresh = getSecret('google-ads-refresh-token');
+    const gmcSecret = getSecret('google-merchant-center-client-secret');
+    const gmcRefresh = getSecret('google-merchant-center-refresh-token');
+    const msSecret = getSecret('microsoft-ads-client-secret');
+    const msRefresh = getSecret('microsoft-ads-refresh-token');
+    const msDeveloper = getSecret('microsoft-ads-developer-token');
+    const liSecret = getSecret('linkedin-ads-client-secret');
+    const liRefresh = getSecret('linkedin-ads-refresh-token');
+    const radsSecret = getSecret('reddit-ads-client-secret');
+    const radsRefresh = getSecret('reddit-ads-refresh-token');
+    const sadsSecret = getSecret('snapchat-ads-client-secret');
+    const sadsRefresh = getSecret('snapchat-ads-refresh-token');
+    const tiktokToken = getSecret('tiktok-ads-access-token');
+    const pinsSecret = getSecret('pinterest-ads-client-secret');
+    const pinsRefresh = getSecret('pinterest-ads-refresh-token');
+    // 0.19.0: Stripe or Shopify from the person's own Fivetran or Airbyte tables, when not connected natively.
+    const pipe = (config.pipeline?.sources ?? {});
+    const chosen = chooseSources(only, {
+        shopify: Boolean((config.shopify && shopifySecret) || pipe.shopify),
+        klaviyo: Boolean(key),
+        ga4: Boolean(config.ga4 && ga4Secret && ga4Refresh),
+        stripe: Boolean((config.stripe && stripeKey) || pipe.stripe),
+        meta: Boolean(config.meta && metaToken),
+        hubspot: Boolean(config.hubspot && hubspotToken),
+        'google-ads': Boolean(config['google-ads'] && gadsSecret && gadsRefresh),
+        'google-merchant-center': Boolean(config['google-merchant-center'] && gmcSecret && gmcRefresh),
+        'microsoft-ads': Boolean(config['microsoft-ads'] && msSecret && msRefresh && msDeveloper),
+        'linkedin-ads': Boolean(config['linkedin-ads'] && liSecret && liRefresh),
+        'reddit-ads': Boolean(config['reddit-ads'] && radsSecret && radsRefresh),
+        'snapchat-ads': Boolean(config['snapchat-ads'] && sadsSecret && sadsRefresh),
+        'tiktok-ads': Boolean(config['tiktok-ads'] && tiktokToken),
+        'pinterest-ads': Boolean(config['pinterest-ads'] && pinsSecret && pinsRefresh),
+    });
+    if (!chosen.length && (only || !pipelineSchemas(config).length))
+        throw new CliError('No sources connected.', readWorkspace().type === 'shopify' ? 'cosmic connect klaviyo --key-env NAME' : `cosmic connect ${TYPES[readWorkspace().type].sources[0]}`, 'not_connected');
+    const db = await openDb();
+    try {
+        await migrate(db);
+        const results = [];
+        // Each source is its own run row, so one failing never hides another's result.
+        for (const source of chosen) {
+            if ((source === 'stripe' || source === 'shopify') && pipe[source] && !config[source]) {
+                results.push(await syncFromPipeline(db, source, pipe[source]));
+                continue;
+            }
+            if (source === 'shopify') {
+                const { store, clientId } = config.shopify;
+                let token;
+                const tok = async () => (token ??= await shopifyToken(store, clientId, shopifySecret));
+                // A big store goes through one bulk export, picked up across syncs, instead of one request per 250 orders.
+                // When Shopify gives no exact count the export is used too, because the store may be large.
+                // A failure here (a bad key, a missing scope) falls through to the paged path, which records it as this run's error.
+                const total = await (async () => fetchOrderCount(store, await tok()))().catch(() => undefined);
+                const minOrders = settingValue('shopify.bulk_min_orders');
+                // 0.15.0: after the first full pull, a sync asks Shopify only for orders changed since the last one, and a
+                // full pull runs again every shopify.full_check_days as a check. Without a store key it is full every time.
+                const k = storeKeyer();
+                const p = shopifyPlan(k ? await readSyncState(db) : null, k, { force: Boolean(opts.full), fullEveryDays: settingValue('shopify.full_check_days') });
+                const changes = k ? {
+                    keyer: k,
+                    changed: async (since) => fetchOrders(store, await tok(), { query: changedSinceQuery(since) }),
+                    reportedCount: async () => fetchOrderCount(store, await tok()),
+                    overlapDays: settingValue('shopify.overlap_days'),
+                } : null;
+                if (p.mode === 'incremental' && changes) {
+                    results.push(await syncShopifyChanges(db, changes));
+                }
+                else if (total !== undefined && (total === null || total >= minOrders)) {
+                    results.push(await syncShopifyBulk(db, {
+                        gql: shopifyGql(store, await tok()),
+                        reportedCount: async (before) => fetchOrderCount(store, await tok(), before ?? undefined),
+                        waitMs: (opts.exportWait !== undefined ? Number(opts.exportWait) : settingValue('shopify.export_wait_seconds')) * 1000,
+                        expected: total,
+                        keyer: k,
+                        // A weekly check on a store whose state is fine: the changed orders keep it fresh while the export builds.
+                        incremental: p.reason === 'weekly_check' && changes ? changes : undefined,
+                    }));
+                }
+                else {
+                    results.push(await syncShopify(db, async () => fetchOrders(store, await tok()), async () => fetchOrderCount(store, await tok()), { keyer: k }));
+                }
+                // Unit costs, once the owner has run cosmic costs sync. Its own result line, so a cost failure never hides the orders.
+                if (config.costs?.shopify) {
+                    const at = new Date().toISOString();
+                    try {
+                        const { orders, currency } = await fetchCostOrders(store, await tok());
+                        const w = await writeCosts(db, orders, currency ?? 'USD');
+                        results.push({ source: 'shopify_costs', status: 'ok', rows: w.days });
+                    }
+                    catch (e) {
+                        results.push({ source: 'shopify_costs', status: 'failed', rows: 0, detail: e instanceof Error ? e.message : String(e), code: e instanceof CliError ? e.code : 'error' });
+                    }
+                    await db.query(`INSERT INTO meta_sync_run (run_id, source, started_at, finished_at, status, rows_written, detail, code) VALUES ($1,'shopify_costs',$2,$3,$4,$5,$6,$7)`, [randomUUID(), at, new Date().toISOString(), results.at(-1).status, results.at(-1).rows, results.at(-1).detail ?? null, results.at(-1).code ?? null]);
+                }
+            }
+            else if (source === 'klaviyo') {
+                results.push(await syncKlaviyo(db, new Klaviyo(key), opts));
+            }
+            else if (source === 'ga4') {
+                const { property, clientId } = config.ga4;
+                const start = new Date(Date.now() - defaultDays() * 86400000).toISOString().slice(0, 10);
+                const end = new Date().toISOString().slice(0, 10);
+                results.push(await syncGa4(db, async () => fetchGa4Daily(property, await ga4AccessToken(clientId, ga4Secret, ga4Refresh), start, end), { start, end }));
+            }
+            else if (source === 'stripe') {
+                const stripe = new Stripe(stripeKey);
+                const r = await syncStripe(db, { charges: () => stripe.charges(), subscriptions: () => stripe.subscriptions() });
+                // 0.20.1: Stripe's own report for the last finished months, which cosmic verdict holds charge KPIs against.
+                if (r.status !== 'failed') {
+                    const rep = await syncStripeReport(db, stripe).catch((e) => ({ status: 'pending', detail: `Stripe's own report could not be read this time: ${e instanceof Error ? e.message : e}` }));
+                    r.detail = [r.detail, rep.detail].filter(Boolean).join(' ');
+                }
+                results.push(r);
+            }
+            else if (source === 'hubspot') {
+                const hs = new HubSpot(hubspotToken);
+                results.push(await syncHubspot(db, { deals: () => hs.deals(), contacts: () => hs.contacts(), total: (o) => hs.total(o) }, { currency: config.hubspot.currency }));
+            }
+            else if (source === 'meta') {
+                const meta = new MetaAds(metaToken, config.meta.account);
+                results.push(await syncMeta(db, (since, until) => meta.insights(since, until), { currency: config.meta.currency, account: config.meta.account }));
+            }
+            else if (source === 'google-merchant-center') {
+                const g = config['google-merchant-center'];
+                let mc;
+                const api = async () => (mc ??= new MerchantCenter(await merchantAccessToken(g.clientId, gmcSecret, gmcRefresh), g.account));
+                results.push(await syncMerchantCenter(db, { performance: async (s, u) => (await api()).performance(s, u), products: async () => (await api()).products() }, { account: g.account }));
+            }
+            else if (source === 'microsoft-ads') {
+                const m = config['microsoft-ads'];
+                const api = async () => {
+                    const t = await microsoftAdsAccessToken(m.clientId, msSecret, msRefresh);
+                    keepRotated('microsoft-ads-refresh-token', t.refreshToken, msRefresh);
+                    return new MicrosoftAds(t.accessToken, msDeveloper, m.account, m.customer);
+                };
+                results.push(await syncMicrosoftAds(db, async (s, u) => (await api()).campaigns(s, u), { account: m.account, currency: m.currency }));
+            }
+            else if (source === 'linkedin-ads') {
+                const l = config['linkedin-ads'];
+                let li;
+                const api = async () => (li ??= new LinkedinAds(await linkedinAccessToken(l.clientId, liSecret, liRefresh), l.account));
+                results.push(await syncLinkedinAds(db, { analytics: async (s, u) => (await api()).analytics(s, u), campaignNames: async () => (await api()).campaignNames() }, { account: l.account, currency: l.currency, test: l.test }));
+            }
+            else if (source === 'reddit-ads') {
+                const r = config['reddit-ads'];
+                let api;
+                const client = async () => (api ??= new RedditAds(await redditAccessToken(r.clientId, radsSecret, radsRefresh), r.account));
+                results.push(await syncRedditAds(db, { names: async () => (await client()).campaignNames(), report: async (s, u) => (await client()).report(s, u, r.timezone) }, { account: r.account, currency: r.currency, timezone: r.timezone }));
+            }
+            else if (source === 'snapchat-ads') {
+                const sc = config['snapchat-ads'];
+                let api;
+                const client = async () => (api ??= new SnapchatAds(await snapAccessToken(sc.clientId, sadsSecret, sadsRefresh), sc.account));
+                results.push(await syncSnapchatAds(db, { names: async () => (await client()).campaignNames(), stats: async (s, u) => (await client()).stats(s, u, sc.timezone) }, { account: sc.account, currency: sc.currency, timezone: sc.timezone }));
+            }
+            else if (source === 'tiktok-ads') {
+                const t = config['tiktok-ads'];
+                const tiktok = new TikTokAds(tiktokToken, t.account);
+                results.push(await syncTiktokAds(db, (s, u) => tiktok.report(s, u), { account: t.account, currency: t.currency }));
+            }
+            else if (source === 'pinterest-ads') {
+                const p = config['pinterest-ads'];
+                results.push(await syncPinterestAds(db, async (s, u) => {
+                    const t = await pinterestAccessToken(p.clientId, pinsSecret, pinsRefresh);
+                    keepRotated('pinterest-ads-refresh-token', t.refreshToken, pinsRefresh);
+                    return new PinterestAds(t.accessToken, p.account).report(s, u, p.timezone);
+                }, { account: p.account, currency: p.currency }));
+            }
+            else {
+                const g = config['google-ads'];
+                let ads;
+                const api = async () => (ads ??= new GoogleAds(await googleAdsAccessToken(g.clientId, gadsSecret, gadsRefresh), g.customer, g.loginCustomer));
+                results.push(await syncGoogleAds(db, { campaigns: async (s, u) => (await api()).campaigns(s, u), adGroups: async (s, u) => (await api()).adGroups(s, u) }, { customer: g.customer, currency: g.currency }));
+            }
+        }
+        const check = await reconcile(db);
+        const failed = check.checks.filter((c) => c.status === 'fail');
+        // 0.21.0: pipeline schemas are read in place, so a sync only checks when their loader last wrote.
+        const pipeline = [];
+        if (!only) {
+            for (const p of pipelineSchemas(config)) {
+                let conn;
+                try {
+                    conn = pipelineConn(p.urlEnv);
+                    // The tables the loader has now, not the list saved at connect time, so a table added later is checked too.
+                    const tables = (await discoverTables(conn.query, p.tool, p.schema)).map((x) => x.table);
+                    const t = freshnessTrust(p.schema, await tableFreshness((q, ps) => conn.readOnly(q, ps), p.tool, p.schema, tables, settingValue('reconcile.freshness_days')), settingValue('reconcile.freshness_days'));
+                    pipeline.push({ schema: p.schema, status: t.status, line: t.line });
+                }
+                catch (e) {
+                    pipeline.push({ schema: p.schema, status: 'failed', line: e instanceof Error ? e.message : String(e) });
+                }
+                finally {
+                    await conn?.close().catch(() => undefined);
+                }
+            }
+        }
+        return { results, reconcile: check, pipeline, failed };
+    }
+    finally {
+        await db.close();
+    }
+}
 program.command('sync').description('Pull fresh totals from connected sources, then reconcile')
     .option('--since <date>', 'start of the Klaviyo report window')
     .option('--only <source>', `sync only this built-in source: ${NATIVE.join(', ')} (repeatable, or a comma list)`, collectList)
@@ -609,227 +824,61 @@ program.command('sync').description('Pull fresh totals from connected sources, t
         return;
     }
     await withWriteLock('sync', async () => {
-        const config = readConfig();
-        const only = parseOnly(opts.only);
-        const shopifySecret = getSecret('shopify-client-secret');
-        const key = getSecret('klaviyo-read-key');
-        const ga4Secret = getSecret('ga4-client-secret');
-        const ga4Refresh = getSecret('ga4-refresh-token');
-        const stripeKey = getSecret('stripe-read-key');
-        const metaToken = getSecret('meta-ads-token');
-        const hubspotToken = getSecret('hubspot-token');
-        const gadsSecret = getSecret('google-ads-client-secret');
-        const gadsRefresh = getSecret('google-ads-refresh-token');
-        const gmcSecret = getSecret('google-merchant-center-client-secret');
-        const gmcRefresh = getSecret('google-merchant-center-refresh-token');
-        const msSecret = getSecret('microsoft-ads-client-secret');
-        const msRefresh = getSecret('microsoft-ads-refresh-token');
-        const msDeveloper = getSecret('microsoft-ads-developer-token');
-        const liSecret = getSecret('linkedin-ads-client-secret');
-        const liRefresh = getSecret('linkedin-ads-refresh-token');
-        const radsSecret = getSecret('reddit-ads-client-secret');
-        const radsRefresh = getSecret('reddit-ads-refresh-token');
-        const sadsSecret = getSecret('snapchat-ads-client-secret');
-        const sadsRefresh = getSecret('snapchat-ads-refresh-token');
-        const tiktokToken = getSecret('tiktok-ads-access-token');
-        const pinsSecret = getSecret('pinterest-ads-client-secret');
-        const pinsRefresh = getSecret('pinterest-ads-refresh-token');
-        // 0.19.0: Stripe or Shopify from the person's own Fivetran or Airbyte tables, when not connected natively.
-        const pipe = (config.pipeline?.sources ?? {});
-        const chosen = chooseSources(only, {
-            shopify: Boolean((config.shopify && shopifySecret) || pipe.shopify),
-            klaviyo: Boolean(key),
-            ga4: Boolean(config.ga4 && ga4Secret && ga4Refresh),
-            stripe: Boolean((config.stripe && stripeKey) || pipe.stripe),
-            meta: Boolean(config.meta && metaToken),
-            hubspot: Boolean(config.hubspot && hubspotToken),
-            'google-ads': Boolean(config['google-ads'] && gadsSecret && gadsRefresh),
-            'google-merchant-center': Boolean(config['google-merchant-center'] && gmcSecret && gmcRefresh),
-            'microsoft-ads': Boolean(config['microsoft-ads'] && msSecret && msRefresh && msDeveloper),
-            'linkedin-ads': Boolean(config['linkedin-ads'] && liSecret && liRefresh),
-            'reddit-ads': Boolean(config['reddit-ads'] && radsSecret && radsRefresh),
-            'snapchat-ads': Boolean(config['snapchat-ads'] && sadsSecret && sadsRefresh),
-            'tiktok-ads': Boolean(config['tiktok-ads'] && tiktokToken),
-            'pinterest-ads': Boolean(config['pinterest-ads'] && pinsSecret && pinsRefresh),
-        });
-        if (!chosen.length && (only || !pipelineSchemas(config).length))
-            throw new CliError('No sources connected.', readWorkspace().type === 'shopify' ? 'cosmic connect klaviyo --key-env NAME' : `cosmic connect ${TYPES[readWorkspace().type].sources[0]}`, 'not_connected');
-        const db = await openDb();
-        try {
-            await migrate(db);
-            const results = [];
-            // Each source is its own run row, so one failing never hides another's result.
-            for (const source of chosen) {
-                if ((source === 'stripe' || source === 'shopify') && pipe[source] && !config[source]) {
-                    results.push(await syncFromPipeline(db, source, pipe[source]));
-                    continue;
-                }
-                if (source === 'shopify') {
-                    const { store, clientId } = config.shopify;
-                    let token;
-                    const tok = async () => (token ??= await shopifyToken(store, clientId, shopifySecret));
-                    // A big store goes through one bulk export, picked up across syncs, instead of one request per 250 orders.
-                    // When Shopify gives no exact count the export is used too, because the store may be large.
-                    // A failure here (a bad key, a missing scope) falls through to the paged path, which records it as this run's error.
-                    const total = await (async () => fetchOrderCount(store, await tok()))().catch(() => undefined);
-                    const minOrders = settingValue('shopify.bulk_min_orders');
-                    // 0.15.0: after the first full pull, a sync asks Shopify only for orders changed since the last one, and a
-                    // full pull runs again every shopify.full_check_days as a check. Without a store key it is full every time.
-                    const k = storeKeyer();
-                    const p = shopifyPlan(k ? await readSyncState(db) : null, k, { force: Boolean(opts.full), fullEveryDays: settingValue('shopify.full_check_days') });
-                    const changes = k ? {
-                        keyer: k,
-                        changed: async (since) => fetchOrders(store, await tok(), { query: changedSinceQuery(since) }),
-                        reportedCount: async () => fetchOrderCount(store, await tok()),
-                        overlapDays: settingValue('shopify.overlap_days'),
-                    } : null;
-                    if (p.mode === 'incremental' && changes) {
-                        results.push(await syncShopifyChanges(db, changes));
-                    }
-                    else if (total !== undefined && (total === null || total >= minOrders)) {
-                        results.push(await syncShopifyBulk(db, {
-                            gql: shopifyGql(store, await tok()),
-                            reportedCount: async (before) => fetchOrderCount(store, await tok(), before ?? undefined),
-                            waitMs: (opts.exportWait !== undefined ? Number(opts.exportWait) : settingValue('shopify.export_wait_seconds')) * 1000,
-                            expected: total,
-                            keyer: k,
-                            // A weekly check on a store whose state is fine: the changed orders keep it fresh while the export builds.
-                            incremental: p.reason === 'weekly_check' && changes ? changes : undefined,
-                        }));
-                    }
-                    else {
-                        results.push(await syncShopify(db, async () => fetchOrders(store, await tok()), async () => fetchOrderCount(store, await tok()), { keyer: k }));
-                    }
-                    // Unit costs, once the owner has run cosmic costs sync. Its own result line, so a cost failure never hides the orders.
-                    if (config.costs?.shopify) {
-                        const at = new Date().toISOString();
-                        try {
-                            const { orders, currency } = await fetchCostOrders(store, await tok());
-                            const w = await writeCosts(db, orders, currency ?? 'USD');
-                            results.push({ source: 'shopify_costs', status: 'ok', rows: w.days });
-                        }
-                        catch (e) {
-                            results.push({ source: 'shopify_costs', status: 'failed', rows: 0, detail: e instanceof Error ? e.message : String(e), code: e instanceof CliError ? e.code : 'error' });
-                        }
-                        await db.query(`INSERT INTO meta_sync_run (run_id, source, started_at, finished_at, status, rows_written, detail, code) VALUES ($1,'shopify_costs',$2,$3,$4,$5,$6,$7)`, [randomUUID(), at, new Date().toISOString(), results.at(-1).status, results.at(-1).rows, results.at(-1).detail ?? null, results.at(-1).code ?? null]);
-                    }
-                }
-                else if (source === 'klaviyo') {
-                    results.push(await syncKlaviyo(db, new Klaviyo(key), opts));
-                }
-                else if (source === 'ga4') {
-                    const { property, clientId } = config.ga4;
-                    const start = new Date(Date.now() - defaultDays() * 86400000).toISOString().slice(0, 10);
-                    const end = new Date().toISOString().slice(0, 10);
-                    results.push(await syncGa4(db, async () => fetchGa4Daily(property, await ga4AccessToken(clientId, ga4Secret, ga4Refresh), start, end), { start, end }));
-                }
-                else if (source === 'stripe') {
-                    const stripe = new Stripe(stripeKey);
-                    const r = await syncStripe(db, { charges: () => stripe.charges(), subscriptions: () => stripe.subscriptions() });
-                    // 0.20.1: Stripe's own report for the last finished months, which cosmic verdict holds charge KPIs against.
-                    if (r.status !== 'failed') {
-                        const rep = await syncStripeReport(db, stripe).catch((e) => ({ status: 'pending', detail: `Stripe's own report could not be read this time: ${e instanceof Error ? e.message : e}` }));
-                        r.detail = [r.detail, rep.detail].filter(Boolean).join(' ');
-                    }
-                    results.push(r);
-                }
-                else if (source === 'hubspot') {
-                    const hs = new HubSpot(hubspotToken);
-                    results.push(await syncHubspot(db, { deals: () => hs.deals(), contacts: () => hs.contacts(), total: (o) => hs.total(o) }, { currency: config.hubspot.currency }));
-                }
-                else if (source === 'meta') {
-                    const meta = new MetaAds(metaToken, config.meta.account);
-                    results.push(await syncMeta(db, (since, until) => meta.insights(since, until), { currency: config.meta.currency, account: config.meta.account }));
-                }
-                else if (source === 'google-merchant-center') {
-                    const g = config['google-merchant-center'];
-                    let mc;
-                    const api = async () => (mc ??= new MerchantCenter(await merchantAccessToken(g.clientId, gmcSecret, gmcRefresh), g.account));
-                    results.push(await syncMerchantCenter(db, { performance: async (s, u) => (await api()).performance(s, u), products: async () => (await api()).products() }, { account: g.account }));
-                }
-                else if (source === 'microsoft-ads') {
-                    const m = config['microsoft-ads'];
-                    const api = async () => {
-                        const t = await microsoftAdsAccessToken(m.clientId, msSecret, msRefresh);
-                        keepRotated('microsoft-ads-refresh-token', t.refreshToken, msRefresh);
-                        return new MicrosoftAds(t.accessToken, msDeveloper, m.account, m.customer);
-                    };
-                    results.push(await syncMicrosoftAds(db, async (s, u) => (await api()).campaigns(s, u), { account: m.account, currency: m.currency }));
-                }
-                else if (source === 'linkedin-ads') {
-                    const l = config['linkedin-ads'];
-                    let li;
-                    const api = async () => (li ??= new LinkedinAds(await linkedinAccessToken(l.clientId, liSecret, liRefresh), l.account));
-                    results.push(await syncLinkedinAds(db, { analytics: async (s, u) => (await api()).analytics(s, u), campaignNames: async () => (await api()).campaignNames() }, { account: l.account, currency: l.currency, test: l.test }));
-                }
-                else if (source === 'reddit-ads') {
-                    const r = config['reddit-ads'];
-                    let api;
-                    const client = async () => (api ??= new RedditAds(await redditAccessToken(r.clientId, radsSecret, radsRefresh), r.account));
-                    results.push(await syncRedditAds(db, { names: async () => (await client()).campaignNames(), report: async (s, u) => (await client()).report(s, u, r.timezone) }, { account: r.account, currency: r.currency, timezone: r.timezone }));
-                }
-                else if (source === 'snapchat-ads') {
-                    const sc = config['snapchat-ads'];
-                    let api;
-                    const client = async () => (api ??= new SnapchatAds(await snapAccessToken(sc.clientId, sadsSecret, sadsRefresh), sc.account));
-                    results.push(await syncSnapchatAds(db, { names: async () => (await client()).campaignNames(), stats: async (s, u) => (await client()).stats(s, u, sc.timezone) }, { account: sc.account, currency: sc.currency, timezone: sc.timezone }));
-                }
-                else if (source === 'tiktok-ads') {
-                    const t = config['tiktok-ads'];
-                    const tiktok = new TikTokAds(tiktokToken, t.account);
-                    results.push(await syncTiktokAds(db, (s, u) => tiktok.report(s, u), { account: t.account, currency: t.currency }));
-                }
-                else if (source === 'pinterest-ads') {
-                    const p = config['pinterest-ads'];
-                    results.push(await syncPinterestAds(db, async (s, u) => {
-                        const t = await pinterestAccessToken(p.clientId, pinsSecret, pinsRefresh);
-                        keepRotated('pinterest-ads-refresh-token', t.refreshToken, pinsRefresh);
-                        return new PinterestAds(t.accessToken, p.account).report(s, u, p.timezone);
-                    }, { account: p.account, currency: p.currency }));
-                }
-                else {
-                    const g = config['google-ads'];
-                    let ads;
-                    const api = async () => (ads ??= new GoogleAds(await googleAdsAccessToken(g.clientId, gadsSecret, gadsRefresh), g.customer, g.loginCustomer));
-                    results.push(await syncGoogleAds(db, { campaigns: async (s, u) => (await api()).campaigns(s, u), adGroups: async (s, u) => (await api()).adGroups(s, u) }, { customer: g.customer, currency: g.currency }));
-                }
-            }
-            const check = await reconcile(db);
-            const failed = check.checks.filter((c) => c.status === 'fail');
-            // 0.21.0: pipeline schemas are read in place, so a sync only checks when their loader last wrote.
-            const pipeline = [];
-            if (!only) {
-                for (const p of pipelineSchemas(config)) {
-                    let conn;
-                    try {
-                        conn = pipelineConn(p.urlEnv);
-                        // The tables the loader has now, not the list saved at connect time, so a table added later is checked too.
-                        const tables = (await discoverTables(conn.query, p.tool, p.schema)).map((x) => x.table);
-                        const t = freshnessTrust(p.schema, await tableFreshness((q, ps) => conn.readOnly(q, ps), p.tool, p.schema, tables, settingValue('reconcile.freshness_days')), settingValue('reconcile.freshness_days'));
-                        pipeline.push({ schema: p.schema, status: t.status, line: t.line });
-                    }
-                    catch (e) {
-                        pipeline.push({ schema: p.schema, status: 'failed', line: e instanceof Error ? e.message : String(e) });
-                    }
-                    finally {
-                        await conn?.close().catch(() => undefined);
-                    }
-                }
-            }
-            // One JSON document per command, so an agent can parse stdout whole.
-            emit(format(), { results, reconcile: check, ...(pipeline.length ? { pipeline } : {}) }, () => [
-                ...results.map((r) => `${r.source}: ${r.status}, ${r.rows} rows${r.detail ? `. ${r.detail}` : ''}${r.code ? ` (${r.code})` : ''}`),
-                ...pipeline.map((p) => `${p.schema} (pipeline tables): ${p.line}`),
-                // Pipeline tables read in place are never reconciled, so a sync of only those says nothing about reconcile.
-                ...(results.length ? [failed.length ? `Reconcile: ${failed.length} failed. Run cosmic reconcile for details.` : check.passed ? 'Reconcile: passed.' : 'Reconcile: nothing checked yet.'] : []),
-            ].join('\n'));
-            // A pipeline schema whose database could not be read fails the sync too, so a scheduled job sees it.
-            if (results.some((r) => r.status === 'failed') || pipeline.some((p) => p.status === 'failed'))
-                process.exitCode = 1;
+        const { results, reconcile: check, pipeline, failed } = await runLocalSync(opts);
+        // One JSON document per command, so an agent can parse stdout whole.
+        emit(format(), { results, reconcile: check, ...(pipeline.length ? { pipeline } : {}) }, () => [
+            ...results.map((r) => `${r.source}: ${r.status}, ${r.rows} rows${r.detail ? `. ${r.detail}` : ''}${r.code ? ` (${r.code})` : ''}`),
+            ...pipeline.map((p) => `${p.schema} (pipeline tables): ${p.line}`),
+            // Pipeline tables read in place are never reconciled, so a sync of only those says nothing about reconcile.
+            ...(results.length ? [failed.length ? `Reconcile: ${failed.length} failed. Run cosmic reconcile for details.` : check.passed ? 'Reconcile: passed.' : 'Reconcile: nothing checked yet.'] : []),
+        ].join('\n'));
+        // A pipeline schema whose database could not be read fails the sync too, so a scheduled job sees it.
+        if (results.some((r) => r.status === 'failed') || pipeline.some((p) => p.status === 'failed'))
+            process.exitCode = 1;
+    });
+}));
+async function loadChecks() {
+    let config = null;
+    try {
+        config = readConfig();
+    }
+    catch {
+        config = null;
+    }
+    const db = config ? await openDb().catch(() => null) : null;
+    try {
+        return { config, sources: await connectionStatus(config, db) };
+    }
+    finally {
+        await db?.close();
+    }
+}
+program.command('resync').description('Refresh connected sources now and print last-synced time, auth status, and row-count delta')
+    .option('--only <source>', `resync only this built-in source: ${NATIVE.join(', ')} (repeatable, or a comma list)`, collectList)
+    .addHelpText('after', '\nExit codes: 0 the refresh finished, 3 a source is held because auth is missing, expired, revoked, or lacks permission, 1 bad input or an error.')
+    .action(run(async (opts) => {
+    const only = parseOnly(opts.only);
+    await withWriteLock('resync', async () => {
+        const before = await loadChecks();
+        const missing = missingAuthSources(before.sources, only);
+        if (missing.length) {
+            emit(format(), { held: true, sources: before.sources, missing: missing.map((s) => s.slug) }, () => formatConnectionReport(before.sources, { held: true }));
+            process.exitCode = AUTH_HELD_EXIT;
+            return;
         }
-        finally {
-            await db.close();
-        }
+        const ran = await runLocalSync({ only: opts.only });
+        const after = await loadChecks();
+        const authFailed = ran.results.filter((r) => r.status === 'failed' && (r.code === 'key_rejected' || (r.code ?? '').endsWith('_permission') || r.code === 'scope_denied'));
+        const held = after.sources.some((s) => s.held && (!only || only.includes(s.slug))) || authFailed.length > 0;
+        emit(format(), { held, sources: after.sources, results: ran.results, reconcile: ran.reconcile, ...(ran.pipeline.length ? { pipeline: ran.pipeline } : {}) }, () => [
+            formatConnectionReport(after.sources, { held }),
+            '',
+            ...ran.results.map((r) => `${r.source}: ${r.status}, ${r.rows} rows${r.detail ? `. ${r.detail}` : ''}${r.code ? ` (${r.code})` : ''}`),
+        ].join('\n'));
+        if (held)
+            process.exitCode = AUTH_HELD_EXIT;
+        else if (ran.results.some((r) => r.status === 'failed') || ran.pipeline.some((p) => p.status === 'failed'))
+            process.exitCode = 1;
     });
 }));
 program.command('disconnect').argument('<source>', `${NATIVE.join(', ')}, a warehouse source, or pipeline:SCHEMA`)
@@ -1243,27 +1292,21 @@ sources
 sources.command('list', { isDefault: true }).description('Which sources are connected, and when each last synced. The default for cosmic sources').argument('[unknown]').option('--cloud', CLOUD_FLAG).action(run(async (unknown, opts) => {
     // As the default subcommand, list also receives a mistyped subcommand: name it, and the real ones.
     if (unknown)
-        throw new CliError(`Unknown sources command: ${unknown}.`, 'Use cosmic sources catalog, cosmic sources list or cosmic sources import NAME --csv FILE', 'bad_value');
+        throw new CliError(`Unknown sources command: ${unknown}.`, 'Use cosmic sources catalog, cosmic sources list, cosmic sources check or cosmic sources import NAME --csv FILE', 'bad_value');
     if (opts.cloud) {
         const r = (await new CloudClient().store()).connections.map((c) => ({ slug: c.source_id, name: c.source_name ?? c.source_id, connected: true, lastSync: c.last_success_at ?? null, lastStatus: c.status ?? null, statusCode: c.status_code ?? null, freshness: c.freshness ?? null, nextSync: c.next_sync_at ?? null, next: null }));
         emit(format(), r, () => r.map((s) => `connected     ${s.name}, last good sync ${clock(s.lastSync)} (${s.lastStatus ?? 'unknown'}${s.statusCode ? `, ${s.statusCode}` : ''})`).join('\n') || 'No sources are connected on Starstead Cloud yet.');
         return;
     }
-    let config = null;
-    try {
-        config = readConfig();
-    }
-    catch {
-        config = null;
-    }
-    const db = config ? await openDb().catch(() => null) : null;
-    try {
-        const r = await sourceStatus(config, (slug) => Boolean(getSecret(SECRET_FOR[slug])), db);
-        emit(format(), r, () => [...r.map((s) => `${s.connected ? 'connected    ' : 'not connected'} ${s.name}${s.lastSync ? `, last sync ${s.lastSync} (${s.lastStatus})` : ''}${s.next ? `\n    Next: ${s.next}` : ''}`), ...(r.some((s) => !s.connected) ? ['', EASY_SETUP] : [])].join('\n'));
-    }
-    finally {
-        await db?.close();
-    }
+    const { sources: r } = await loadChecks();
+    emit(format(), r, () => [...r.map((s) => formatConnectionReport([s])), ...(r.some((s) => !s.connected && !s.held) ? ['', EASY_SETUP] : [])].join('\n'));
+}));
+sources.command('check').description('Per-source last-synced time, auth or permission status, and row-count delta since the last sync').action(run(async () => {
+    const { sources: r } = await loadChecks();
+    const held = r.some((s) => s.held);
+    emit(format(), { held, sources: r }, () => formatConnectionReport(r, { held }));
+    if (held)
+        process.exitCode = AUTH_HELD_EXIT;
 }));
 const report = program.command('report').description('Reports, each with a trust line');
 report.command('revenue-per-flow').option('--days <n>', 'window in days (default: metrics.default_days, 90)').option('--html <file>', 'also write an HTML report').action(run(async (opts) => {
@@ -1954,7 +1997,7 @@ program.command('status').description('One-screen summary: setup, sources, trust
     }
     const db = config ? await openDb().catch(() => null) : null;
     try {
-        const sources = await sourceStatus(config, (slug) => Boolean(getSecret(SECRET_FOR[slug])), db);
+        const sources = await connectionStatus(config, db);
         const trust = db ? await trustLine(db).catch(() => null) : null;
         const update = await checkForUpdate();
         const checklist = await loadChecklist(db, config);
@@ -1963,7 +2006,7 @@ program.command('status').description('One-screen summary: setup, sources, trust
         emit(format(), out, () => [
             `lifecycle ${VERSION}${update.newer ? `  (update available: ${update.latest}. To get it, ${UPDATE_HINT})` : ''}`,
             config ? `Database: ${config.database.kind}` : 'Not set up. Run cosmic init, or follow cosmic docs quickstart',
-            ...sources.map((s) => `${s.connected ? 'connected    ' : 'not connected'} ${s.name}${s.lastSync ? `, last sync ${s.lastSync.slice(0, 16).replace('T', ' ')}` : ''}`),
+            ...sources.map((s) => formatConnectionReport([s])),
             trust ? `Trust: ${trust.line}` : '',
             shopifyExport?.state === 'running' ? `Shopify order export: ${shopifyExport.ordersExported}${shopifyExport.ordersExpected ? ` of about ${shopifyExport.ordersExpected}` : ''} orders so far. The next sync picks it up.` : '',
             `Daily sync: ${config?.deploy?.repo ?? 'not deployed. cosmic deploy --repo OWNER/NAME'}`,
