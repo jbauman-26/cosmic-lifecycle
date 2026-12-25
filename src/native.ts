@@ -4,6 +4,7 @@ import { readRawConfig, removeConfigSection, removePipelineSource } from './conf
 import { CliError } from './errors.js'
 import { deleteSecret, envName, type SecretName } from './secrets.js'
 import { clearState } from './shopify-state.js'
+import { clearOfflineTokenMeta } from './shopify-offline-token.js'
 
 // The sources built into the CLI. Each one has a config section written by
 // connect, the keys it saved, and the tables only it fills.
@@ -98,6 +99,7 @@ export async function disconnectNative(source: string, opts: { deleteData?: bool
     throw new CliError(`${source} is not connected.`, 'cosmic sources list', 'not_connected')
   }
   const configRemoved = removeConfigSection(source)
+  if (source === 'shopify') clearOfflineTokenMeta()
 
   const dataDeleted: string[] = []
   if (opts.db) {

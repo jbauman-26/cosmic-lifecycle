@@ -4,7 +4,8 @@ import { CliError } from '../errors.js'
 import { assertClickhouseReadOnly, clickhouseRun, clickhouseTables, clickhouseUrl } from '../clickhouse.js'
 import { settingValue } from '../config.js'
 import { Klaviyo } from '../sources/klaviyo.js'
-import { assertShopifyStore, shopifyToken } from '../sources/shopify.js'
+import { assertShopifyStore, shopifyTokenGrant } from '../sources/shopify.js'
+import { rememberGrant } from '../shopify-offline-token.js'
 import { ga4AccessToken, fetchGa4Daily } from '../sources/ga4.js'
 import { Stripe, isRestrictedKey, stripeMode } from '../sources/stripe.js'
 import { MetaAds, normalizeAccountId } from '../sources/meta.js'
@@ -64,9 +65,10 @@ export async function connectShopify(opts: { store?: string; clientId?: string; 
   const store = assertShopifyStore(opts.store.trim().toLowerCase())
   const secret = opts.secretEnv ? fromEnv(opts.secretEnv) : getSecret('shopify-client-secret')
   if (!secret) throw new CliError('No Shopify client secret given.', 'cosmic connect shopify --secret-env NAME', 'missing_secret')
-  await shopifyToken(store, opts.clientId, secret)
+  const grant = await shopifyTokenGrant(store, opts.clientId, secret)
   const kept = opts.secretEnv ? keepKeys([['shopify-client-secret', secret]]) : NO_KEYS
   writeConfig({ ...readConfig(), shopify: { store, clientId: opts.clientId } })
+  rememberGrant(store, grant)
   return { connected: true, store, ...kept }
 }
 
