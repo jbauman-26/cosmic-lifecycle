@@ -31,19 +31,46 @@ export function assertShopifyStore(raw: string) {
   return store
 }
 
-export async function shopifyToken(store: string, clientId: string, clientSecret: string): Promise<string> {
+export type ShopifyGrant = {
+  accessToken: string
+  scope: string | null
+  expiresIn: number | null
+  refreshToken: string | null
+  refreshExpiresIn: number | null
+}
+
+const grantFromBody = (body: any): ShopifyGrant => {
+  if (!body?.access_token) throw new CliError('Shopify returned no access token.', 'cosmic connect shopify')
+  const expiresIn = Number(body.expires_in)
+  const refreshExpiresIn = Number(body.refresh_token_expires_in)
+  return {
+    accessToken: String(body.access_token),
+    scope: typeof body.scope === 'string' ? body.scope : null,
+    expiresIn: Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : null,
+    refreshToken: typeof body.refresh_token === 'string' ? body.refresh_token : null,
+    refreshExpiresIn: Number.isFinite(refreshExpiresIn) && refreshExpiresIn > 0 ? refreshExpiresIn : null,
+  }
+}
+
+export async function shopifyTokenGrant(store: string, clientId: string, clientSecret: string, opts: { fetch?: typeof fetch } = {}): Promise<ShopifyGrant> {
   store = assertShopifyStore(store)
-  const body = await fetchJson(
-    `https://${store}/admin/oauth/access_token`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret }),
-    },
-    'Shopify token request',
-  )
-  if (!body.access_token) throw new CliError('Shopify returned no access token.', 'cosmic connect shopify')
-  return body.access_token
+  const init = {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret }),
+  }
+  if (opts.fetch) {
+    const res = await opts.fetch(`https://${store}/admin/oauth/access_token`, init)
+    const text = await res.text()
+    if (!res.ok) throw new HttpError('Shopify token request', res.status, text.slice(0, 400))
+    return grantFromBody(text ? JSON.parse(text) : {})
+  }
+  const body = await fetchJson(`https://${store}/admin/oauth/access_token`, init, 'Shopify token request')
+  return grantFromBody(body)
+}
+
+export async function shopifyToken(store: string, clientId: string, clientSecret: string): Promise<string> {
+  return (await shopifyTokenGrant(store, clientId, clientSecret)).accessToken
 }
 
 // Deliberately asks for no personal field. At Level 1 access Shopify refuses
