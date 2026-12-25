@@ -1,0 +1,90 @@
+{
+  "brand": "test_brand",
+  "displayName": "Northwind",
+  "competitors": {
+    "harbor-pine": {
+      "slug": "harbor-pine",
+      "domain": "harborpine.example",
+      "name": "Harbor & Pine",
+      "summary": "Harbor & Pine sells refillable home fragrance with a subscription offer on the landing page and a two-tier price list.",
+      "pages": [
+        {
+          "kind": "landing",
+          "url": "https://harborpine.example/",
+          "headline": "Refill the jar. Keep the scent.",
+          "offer": "First refill ships free with a 30-day starter kit",
+          "price": "42.00",
+          "currency": "USD"
+        },
+        {
+          "kind": "pricing",
+          "url": "https://harborpine.example/pricing",
+          "headline": "Starter kit and monthly refill",
+          "offer": "Monthly refill at the member price after the starter kit",
+          "price": "18.00",
+          "currency": "USD"
+        }
+      ],
+      "ads": [
+        {
+          "id": "ad_hp_meta_01",
+          "platform": "meta",
+          "hook": "The jar stays. Only the scent ships.",
+          "angle": "refill ritual",
+          "cta": "Shop the starter kit",
+          "daysActive": 21
+        },
+        {
+          "id": "ad_hp_google_02",
+          "platform": "google",
+          "hook": "Home fragrance without another empty bottle",
+          "angle": "waste reduction",
+          "cta": "See refill prices",
+          "daysActive": 9
+        }
+      ]
+    },
+    "cedar-lane": {
+      "slug": "cedar-lane",
+      "domain": "cedarlane.example",
+      "name": "Cedar Lane Goods",
+      "summary": "Cedar Lane Goods leads with a weekend bundle on the landing page and a public price for the core candle set.",
+      "pages": [
+        {
+          "kind": "landing",
+          "url": "https://cedarlane.example/",
+          "headline": "A quieter evening, packed for the weekend.",
+          "offer": "Weekend bundle: two candles and a linen spray",
+          "price": "64.00",
+          "currency": "USD"
+        },
+        {
+          "kind": "pricing",
+          "url": "https://cedarlane.example/pricing",
+          "headline": "Core candle set",
+          "offer": "Single set price with optional gift wrap",
+          "price": null,
+          "currency": "USD"
+        }
+      ],
+      "ads": [
+        {
+          "id": "ad_cl_meta_01",
+          "platform": "meta",
+          "hook": "Pack the weekend before Friday hits.",
+          "angle": "weekend ritual",
+          "cta": "Get the bundle",
+          "daysActive": 14
+        },
+        {
+          "id": "ad_cl_tiktok_02",
+          "platform": "tiktok",
+          "hook": "Three pieces. One quiet night.",
+          "angle": "bundle simplicity",
+          "cta": "Shop Cedar Lane",
+          "daysActive": 6
+        }
+      ]
+    }
+  }
+}
