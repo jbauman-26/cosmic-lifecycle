@@ -1,0 +1,41 @@
+{
+  "$schema": "https://raw.githubusercontent.com/anthropics/mcpb/main/schemas/mcpb-manifest-v0.4.schema.json",
+  "manifest_version": "0.4",
+  "name": "cosmic-ai",
+  "display_name": "Cosmic AI",
+  "version": "__VERSION__",
+  "description": "Your marketing data, ready for Claude. Read the numbers in the database you own, with a check on every number.",
+  "long_description": "Cosmic AI connects your ads, analytics, payments, email and CRM tools into a database on your own computer. This extension lets Claude read that database: verified metrics, your saved notes, reports, and read-only queries. Nothing here changes your store or ad accounts.\n\nSet up your sources with the free Cosmic CLI (`npx cosmic-lifecycle init`). Until then, the extension starts and tells Claude that nothing is connected yet.\n\nThe extension and the CLI share one database. Each holds it only while answering, so both can run at the same time.",
+  "author": { "name": "Cosmic AI", "url": "https://cosmicai.tech" },
+  "homepage": "https://cosmicai.tech",
+  "repository": { "type": "git", "url": "https://github.com/jbauman-26/cosmic-lifecycle" },
+  "license": "MIT",
+  "icon": "icon.png",
+  "keywords": ["marketing", "shopify", "klaviyo", "stripe", "ga4", "meta-ads", "google-ads", "analytics"],
+  "server": {
+    "type": "node",
+    "entry_point": "server/dist/cli.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/dist/cli.js", "mcp"],
+      "env": {
+        "LIFECYCLE_HOME": "${user_config.home}"
+      }
+    }
+  },
+  "user_config": {
+    "home": {
+      "type": "directory",
+      "title": "Cosmic folder",
+      "description": "Where the Cosmic CLI keeps your database and settings. Leave the default unless you moved it.",
+      "default": "${HOME}/.lifecycle",
+      "required": true
+    }
+  },
+  "tools": [],
+  "compatibility": {
+    "claude_desktop": ">=1.0.0",
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": { "node": ">=20.0.0" }
+  }
+}
