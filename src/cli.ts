@@ -72,6 +72,7 @@ import { READINESS_LEGEND } from './warehouse-catalog.js'
 import { randomUUID } from 'node:crypto'
 import { NATIVE, chooseSources, disconnectNative, isNative, parseOnly } from './native.js'
 import { cloudNextSteps } from './cloud-start.js'
+import { COLLECT_BRAND, approveCollect, cancelCollect, collectStatusView, collectText, draftCollect, loadCollectJob } from './cloud-collect.js'
 import { CLOUD_TOKEN_ENV, CLOUD_URL_ENV, WAITLIST_URL, CloudClient, chosenCloudUrl, clean, cloudToken, cloudTokenSource, cloudUrl, isNotBuilt, loggedIn, normalizeCloudUrl, startDeviceLogin, tokenExpiry, verifiedCloudWorkspace, waitForDeviceLogin, type DeviceApproved, type RevokeOutcome } from './cloud.js'
 import { assertReadOnlySql } from './query.js'
 import { clickhouseColumns, clickhouseQuery, clickhouseRun, clickhouseTables, requireClickhouse } from './clickhouse.js'
@@ -90,6 +91,7 @@ const program = new Command(/(^|[\\/])lifecycle$/.test(process.argv[1] ?? '') ? 
   .description('Starstead CLI: your marketing data, ready for your AI agent. Connects your ads, analytics, payments, email and CRM tools to a database you own, checks the numbers against your source of truth, and puts a trust line on every one. Works with Claude Code, Cursor and Codex over MCP. For founders, marketers, creators, agencies and stores. Free, no account. Read-only. Nothing sends.')
   .version(VERSION)
   .option('--format <format>', 'text or json', 'text')
+  .option('--json', 'same as --format json')
   .option('--workspace <name>', 'use a named workspace, such as one per agency client. Same as LIFECYCLE_WORKSPACE')
   // Set before any command runs, so every path, setting and keychain entry is the workspace's own.
   .hook('preAction', (cmd) => {
@@ -98,7 +100,7 @@ const program = new Command(/(^|[\\/])lifecycle$/.test(process.argv[1] ?? '') ? 
     try {
       workspaceName()
     } catch (e) {
-      emitError(cmd.opts().format === 'json' ? 'json' : 'text', e)
+      emitError(cmd.opts().format === 'json' || cmd.opts().json || program.opts().json ? 'json' : 'text', e)
       process.exit(1)
     }
   })
@@ -122,7 +124,7 @@ const firstConnect = (type: WorkspaceType) => {
 const demoNext = (kind: string) => existsSync(configPath())
   ? ['Next, on your own numbers: cosmic verdict']
   : ['Now run it on your own numbers:', `  cosmic init --type ${kind}`, EASY_SETUP]
-const format = () => (program.opts().format === 'json' ? 'json' : 'text') as Format
+const format = () => (program.opts().format === 'json' || program.opts().json || process.argv.includes('--json') ? 'json' : 'text') as Format
 const run = (fn: (...a: any[]) => Promise<void>) => async (...a: any[]) => {
   try {
     await fn(...a)
@@ -328,6 +330,37 @@ cloud.command('status').description('Whether this machine is logged in to Starst
     process.exitCode = 1
   }
 }))
+
+const collectCmd = program.command('collect').description('Draft, approve, and collect competitor pages and ads for the COO, on the test_brand fixture only')
+collectCmd.command('draft').description('Record a competitor collection and wait for approval. Nothing is collected yet')
+  .option('--brand <name>', 'fixture brand', COLLECT_BRAND)
+  .requiredOption('--competitor <slug-or-domain>', 'fixture competitor slug or domain')
+  .option('--surfaces <list>', 'pages, ads, or pages,ads', 'pages,ads')
+  .option('--json', 'same as --format json')
+  .action(run(async (opts) => {
+    const job = draftCollect(opts)
+    emit(format(), collectStatusView(job), () => collectText(job))
+  }))
+collectCmd.command('status').argument('<id>').description('Show a collect job, its approval, steps, recording, and the COO brief when completed')
+  .option('--json', 'same as --format json')
+  .action(run(async (id: string) => {
+    const job = loadCollectJob(id)
+    emit(format(), collectStatusView(job), () => collectText(job))
+  }))
+collectCmd.command('approve').argument('<id>').description('Approve an awaiting job and run the fixture collection steps')
+  .requiredOption('--by <approver>', 'who approved this collection')
+  .option('--json', 'same as --format json')
+  .action(run(async (id: string, opts) => {
+    const job = approveCollect(id, opts.by)
+    emit(format(), collectStatusView(job), () => collectText(job))
+  }))
+collectCmd.command('cancel').argument('<id>').description('Cancel a job that is still waiting for approval')
+  .option('--reason <text>', 'why the collection was cancelled')
+  .option('--json', 'same as --format json')
+  .action(run(async (id: string, opts) => {
+    const job = cancelCollect(id, opts.reason)
+    emit(format(), collectStatusView(job), () => collectText(job))
+  }))
 
 program.command('init').description('Set up the database and say what kind of business this workspace is')
   .option('--database-url-env <name>', 'use your own Postgres instead of the local database')
@@ -1943,7 +1976,7 @@ program.command('docs').argument('[topic]', `one of: ${Object.keys(DOCS).join(',
 
 // FU-10: a group typed alone, such as cosmic cloud, shows its commands and exits 0. A mistyped one still fails.
 // sources is left out: cosmic sources runs sources list.
-for (const g of [cloud, workspaceCmd, connect, clickhouse, metrics, costs, report, segments, kits, skills, notes, jobs, configCmd, secretsCmd, tools, files, warehouse]) {
+for (const g of [cloud, collectCmd, workspaceCmd, connect, clickhouse, metrics, costs, report, segments, kits, skills, notes, jobs, configCmd, secretsCmd, tools, files, warehouse]) {
   g.allowExcessArguments().action(run(async (_opts: unknown, cmd: Command) => {
     if (cmd.args.length) throw new CliError(`Unknown ${g.name()} command: ${cmd.args[0]}.`, `cosmic ${g.name()} --help`, 'bad_value')
     g.help()
