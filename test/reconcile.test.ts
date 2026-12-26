@@ -158,6 +158,57 @@ describe('reconcile', () => {
   })
 })
 
+describe('ad platform purchases against Shopify orders', () => {
+  const day = ago(3)
+  const metaPurchases = (n: number) => db.query(`INSERT INTO fact_meta_ads_daily VALUES ($1, 'c1', 'Prospecting', 100, 1000, 10, $2, $3, 'USD', 'act_1', now())`, [day, n, n * 50])
+  const googlePurchases = (n: number) => db.query(`INSERT INTO fact_google_ads_campaign_daily VALUES ($1, '123', '111', 'Brand', 80, 900, 9, $2, $3, 'USD', now())`, [day, n, n * 50])
+
+  it('passes when Meta purchases match Shopify orders', async () => {
+    await syncShopify(db, async () => many(100), async () => 100)
+    await run(db, 'meta')
+    await metaPurchases(100)
+    const c = (await byName(db, { connected: ['shopify', 'meta'] })).ad_platform_purchases
+    expect(c).toMatchObject({ status: 'pass', expected: 100, actual: 100 })
+    expect(c?.detail).toContain('Meta reports 100 purchases against 100 Shopify orders')
+  })
+
+  it('warns when Meta reports about twice the Shopify orders', async () => {
+    await syncShopify(db, async () => many(100), async () => 100)
+    await run(db, 'meta')
+    await metaPurchases(200)
+    const c = (await byName(db, { connected: ['shopify', 'meta'] })).ad_platform_purchases
+    expect(c).toMatchObject({ status: 'warn', expected: 100, actual: 200 })
+    expect(c?.detail).toMatch(/2 times as many|browser pixel and server conversions/)
+    expect(c?.detail).toContain('Do not scale campaigns')
+  })
+
+  it('warns when Google Ads conversions are double-counted against Shopify orders', async () => {
+    await syncShopify(db, async () => many(80), async () => 80)
+    await run(db, 'google-ads')
+    await googlePurchases(160)
+    const c = (await byName(db, { connected: ['shopify', 'google-ads'] })).ad_platform_purchases
+    expect(c).toMatchObject({ status: 'warn', expected: 80, actual: 160 })
+    expect(c?.detail).toContain('Google Ads reports 160 purchases against 80 Shopify orders')
+  })
+
+  it('skips when Shopify or the ad platform is not connected', async () => {
+    await syncShopify(db, async () => many(50), async () => 50)
+    await run(db, 'meta')
+    await metaPurchases(50)
+    expect((await byName(db, { connected: ['meta'] })).ad_platform_purchases).toMatchObject({ status: 'skipped', detail: 'Not checked yet: Shopify is not connected.' })
+    expect((await byName(db, { connected: ['shopify'] })).ad_platform_purchases?.status).toBe('skipped')
+    expect((await byName(db, { connected: ['shopify'] })).ad_platform_purchases?.detail).toMatch(/Meta is not connected|Google Ads is not connected/)
+  })
+
+  it('skips when the ad platform has no purchase rows', async () => {
+    await syncShopify(db, async () => many(40), async () => 40)
+    await run(db, 'meta')
+    const c = (await byName(db, { connected: ['shopify', 'meta'] })).ad_platform_purchases
+    expect(c?.status).toBe('skipped')
+    expect(c?.detail).toContain('no purchase rows')
+  })
+})
+
 // The QA matrix for Jake's 2026-11-25 report: a GA4 check failed on a store with no GA4, because the
 // warehouse still held rows from a copied store. Each case names what the owner should see.
 describe('reconcile runs only what it can honestly check', () => {

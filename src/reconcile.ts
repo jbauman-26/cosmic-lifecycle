@@ -44,6 +44,10 @@ export function connectedNow(): string[] | undefined {
 
 const SOURCE_NAME: Record<string, string> = { shopify: 'Shopify', klaviyo: 'Klaviyo', ga4: 'GA4', stripe: 'Stripe', meta: 'Meta', 'google-ads': 'Google Ads', hubspot: 'HubSpot' }
 
+// Ad platforms can report more purchases than Shopify orders when the browser pixel and
+// server conversions both fire for the same sale. This check only flags that over-count.
+export const AD_PLATFORM_PURCHASES = 'ad_platform_purchases'
+
 /**
  * Whether a two-source check may run now. It may not when a source is not connected, has never
  * finished a sync since it was last connected, or is syncing right now. The reason is the skip detail,
@@ -212,9 +216,89 @@ export async function runChecks(db: Tx, t: Tolerances = tolerances()): Promise<C
     checks.push(compare('flow_totals', num(w.recipients), num(f.recipients), 0.5, 'Daily flow recipients against Klaviyo’s flow totals'))
   }
 
-  // 7. Is anything stale?
+  // 7. Do ad platforms report more purchases than Shopify recorded?
+  checks.push(await adPlatformPurchases(db, t, sinceDay, lastDay, days))
+
+  // 8. Is anything stale?
   checks.push(await freshness(db, t))
   return checks
+}
+
+type AdSide = { source: 'meta' | 'google-ads'; label: string; purchases: number | null; rows: number }
+
+async function adSide(db: Tx, source: 'meta' | 'google-ads', sinceDay: string, lastDay: string): Promise<AdSide> {
+  const since = await rowsSince(db, source)
+  switch (source) {
+    case 'meta': {
+      const r = await one(db, `SELECT sum(purchases) AS purchases, count(*) AS n FROM fact_meta_ads_daily WHERE date >= $1 AND date <= $2 AND source_synced_at >= $3`, [sinceDay, lastDay, since])
+      return { source, label: 'Meta', purchases: num(r.n) ? num(r.purchases) : null, rows: num(r.n) }
+    }
+    case 'google-ads': {
+      const r = await one(db, `SELECT sum(conversions) AS purchases, count(*) AS n FROM fact_google_ads_campaign_daily WHERE date >= $1 AND date <= $2 AND source_synced_at >= $3`, [sinceDay, lastDay, since])
+      return { source, label: 'Google Ads', purchases: num(r.n) ? num(r.purchases) : null, rows: num(r.n) }
+    }
+    default: {
+      const _exhaustive: never = source
+      throw new Error(`Unhandled ad platform: ${_exhaustive}`)
+    }
+  }
+}
+
+function overOrders(shopify: number, ads: number, tolerancePct: number, minDifference: number) {
+  if (ads <= shopify) return false
+  if (ads - shopify <= minDifference) return false
+  const diffPct = shopify === 0 ? 100 : ((ads - shopify) / shopify) * 100
+  return tolerancePct === 0 ? ads !== shopify : diffPct > tolerancePct
+}
+
+async function adPlatformPurchases(db: Tx, t: Tolerances, sinceDay: string, lastDay: string, days: number): Promise<Check> {
+  const shopReady = await ready(db, t, ['shopify'])
+  if (!shopReady.ok) return skip(AD_PLATFORM_PURCHASES, `Not checked yet: ${shopReady.why}`)
+
+  const sides: AdSide[] = []
+  const skipped: string[] = []
+  for (const source of ['meta', 'google-ads'] as const) {
+    const platReady = await ready(db, t, [source])
+    if (!platReady.ok) {
+      skipped.push(platReady.why.replace(/\.$/, ''))
+      continue
+    }
+    const side = await adSide(db, source, sinceDay, lastDay)
+    if (!side.rows) {
+      skipped.push(`${side.label} has no purchase rows`)
+      continue
+    }
+    sides.push(side)
+  }
+  if (!sides.length) {
+    const why = skipped.length ? skipped.join('; ') : 'no ad platform is connected'
+    return skip(AD_PLATFORM_PURCHASES, `Not checked yet: ${why}.`)
+  }
+
+  const so = await one(db, `SELECT sum(orders) AS orders FROM fact_orders_daily WHERE date >= $1 AND date <= $2`, [sinceDay, lastDay])
+  if (so.orders === null || so.orders === undefined) return skip(AD_PLATFORM_PURCHASES, 'Not checked yet: Shopify has no complete day synced.')
+  const shopify = num(so.orders)
+  const period = `the last ${days} complete days`
+  const flagged = sides.filter((s) => overOrders(shopify, s.purchases ?? 0, t.ga4Purchases, t.minDifference))
+  const parts = sides.map((s) => {
+    const claimed = s.purchases ?? 0
+    const times = shopify ? Math.round((claimed / shopify) * 10) / 10 : null
+    return `${s.label} reports ${claimed} purchases against ${shopify} Shopify orders${times !== null && claimed > shopify ? ` (${times} times as many)` : ''}`
+  })
+  const skipNote = skipped.length ? ` Left out: ${skipped.join('; ')}.` : ''
+  if (!flagged.length) {
+    return {
+      name: AD_PLATFORM_PURCHASES, status: 'pass', expected: shopify, actual: Math.max(...sides.map((s) => s.purchases ?? 0)), diffPct: null,
+      detail: `${parts.join('. ')}, ${period}, within ${t.ga4Purchases}%.${skipNote}`,
+    }
+  }
+  const worst = flagged.reduce((a, b) => ((a.purchases ?? 0) >= (b.purchases ?? 0) ? a : b))
+  const claimed = worst.purchases ?? 0
+  const diffPct = shopify === 0 ? 100 : round(((claimed - shopify) / shopify) * 100)
+  return {
+    name: AD_PLATFORM_PURCHASES, status: 'warn', expected: shopify, actual: claimed, diffPct,
+    detail: `${parts.join('. ')}, ${period}. Ad platforms can over-count when the browser pixel and server conversions both fire for the same purchase. Do not scale campaigns on these numbers until duplicate purchase tracking is fixed.${skipNote}`,
+  }
 }
 
 export async function reconcile(db: Db, t: Tolerances = tolerances(), ws: Workspace = readWorkspace()) {
