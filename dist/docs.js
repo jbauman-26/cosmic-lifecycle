@@ -251,6 +251,7 @@ customer records, and has no account or server of ours in the path.
 
 - Agent access in Claude Code: \`claude mcp add lifecycle -- cosmic mcp\`
   Several agents can each run \`cosmic mcp\` on one machine: on the local database they take turns, each holding it only while answering. A call made while a sync runs waits up to 10 seconds, then answers \`busy\`.
+  For one client at a time, start \`cosmic --workspace NAME mcp --lock-workspace\` (or \`cosmic mcp --workspace NAME\`). A locked session names that workspace, refuses \`stores: all\` and any other workspace, and keeps one client's numbers from mixing with another's.
 - Slash commands: \`cosmic skills sync\`
 - Runbooks: \`cosmic kits list\`, then \`cosmic kits add NAME\`
 - A daily sync from their own GitHub: \`cosmic deploy --repo OWNER/NAME\`, then \`cosmic jobs list\`
@@ -274,7 +275,7 @@ Read this before working with Starstead CLI.
 If the tool is not set up yet, follow \`cosmic docs quickstart\` instead.
 
 1. Run \`cosmic status --format json\` first, then \`cosmic doctor --format json\` if anything looks wrong. \`cosmic workspace show --format json\` says what kind of business this is and which source its numbers are checked against.
-2. Run \`cosmic reconcile\` before quoting any number. If a check failed, say so first. If the trust line status is \`unreferenced\`, the numbers were not checked against a source of truth: say that first, in the line's own words.
+2. Run \`cosmic reconcile\` before quoting any number or recommending a campaign change. If a check failed, say so first. If the trust line status is \`unreferenced\`, the numbers were not checked against a source of truth: say that first, in the line's own words. On a Shopify store, read \`ad_platform_purchases\`: a warning means an ad platform reported more purchases than Shopify orders, which can happen when the browser pixel and server conversions both fire. Do not recommend scaling until that tracking is fixed.
 3. For a standard number, use a verified metric: \`cosmic metrics list\`, then \`cosmic metrics run NAME --format json\`. The same metric always runs the same SQL, so answers stay comparable over time. Quote the metric name with the number. The list ends with any numbers the owner saved (\`saved: true\`). Those run the owner's own SQL through the same read-only path and carry the same trust line, but Starstead has not reviewed them: say "saved by the owner" when you quote one. Save one only when the owner asks: \`cosmic metrics save NAME --sql 'SELECT ...'\`.
 4. Write your own SQL only when no metric fits. Run \`cosmic schema --format json\` first and never guess column names. Query with \`cosmic query "SELECT ..." --format json\`. Queries are read-only and capped at 1,000 rows unless \`query.row_cap\` is set. Tell the user the number came from custom SQL, and show it.
 5. Report the sync warnings. Do not hide them from the user.
@@ -353,8 +354,10 @@ failure), freshness.
 HubSpot: deals_complete and contacts_complete (pulled against HubSpot's own
 count), deals_daily_vs_pulled, freshness.
 
-Shopify: the store checks. GA4: freshness only, and the line says GA4 is a
-tracking tool. None: freshness only.
+Shopify: the store checks, plus ad_platform_purchases (Meta purchases and Google
+Ads conversions against Shopify orders; a warning when an ad platform reports
+more purchases than Shopify, never a failure on its own). GA4: freshness only,
+and the line says GA4 is a tracking tool. None: freshness only.
 
 ## Contribution margin for a store
 
@@ -512,7 +515,7 @@ cosmic config list|get|set|unset KEY [VALUE]
   outside a Shopify workspace also: workspace.reference, reconcile.ad_claim_flag (100)
   for a roll-up across stores: workspace.currency, rollup.currency
 cosmic secrets list|set NAME --from-env VAR|delete NAME
-cosmic mcp
+cosmic mcp [--lock-workspace] [--workspace NAME]
 cosmic doctor
 cosmic warehouse show|connect|sync|schema|query|scrub [--confirm]|list|disconnect|add-api
 cosmic docs quickstart|setup|workspaces|agents|kits|commands|tools|cloud|warehouse|troubleshooting

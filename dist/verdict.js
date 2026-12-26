@@ -37,6 +37,7 @@ const GUARDS = {
     subscriptions_balance: ['stripe'],
     attributed_share: ['klaviyo'],
     ad_claims: ['meta'],
+    ad_platform_purchases: ['shopify', 'meta'],
     cost_coverage: ['shopify'],
 };
 const touches = (check, source) => (VERIFIES[check] ?? GUARDS[check] ?? []).includes(source);

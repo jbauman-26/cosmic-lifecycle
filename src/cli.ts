@@ -1391,7 +1391,19 @@ notes.command('remove').argument('<id>').description('Remove a note by its id').
   emit(format(), n, () => `Removed note ${n.id}: ${n.text}`)
 }))
 
-program.command('mcp').description('Start the read-only MCP server').action(run(startMcp))
+program.command('mcp').description('Start the read-only MCP server')
+  .option('--lock-workspace', 'lock this session to the current workspace so metric cannot mix stores')
+  .option('--workspace <name>', 'lock this session to this named workspace. Same as --lock-workspace with --workspace NAME')
+  .action(run(async (opts: { lockWorkspace?: boolean; workspace?: string }) => {
+    if (opts.workspace !== undefined) {
+      process.env.LIFECYCLE_WORKSPACE = String(opts.workspace)
+      workspaceName()
+    }
+    // Lock only when the flag is on this command, so `cosmic --workspace NAME mcp` stays unlocked.
+    const after = process.argv.slice(process.argv.findIndex((a) => a === 'mcp') + 1)
+    const lockWorkspace = Boolean(opts.lockWorkspace) || after.includes('--lock-workspace') || after.includes('--workspace') || after.some((a) => a.startsWith('--workspace='))
+    await startMcp({ lockWorkspace })
+  }))
 
 program.command('deploy').description('Run the daily sync from your own GitHub account')
   .option('--repo <owner/name>', 'private repo to create. Defaults to the deploy.repo setting')

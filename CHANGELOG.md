@@ -2,6 +2,13 @@
 
 Every release of Cosmic Lifecycle from 0.13.0 on. Earlier releases are described in their GitHub release notes.
 
+## Unreleased
+
+### Added
+
+- **Workspace-locked MCP sessions.** `cosmic mcp --lock-workspace` or `cosmic mcp --workspace NAME` keeps the session on one workspace. The `workspace` tool reports that name and `locked: true`. `metric` refuses `stores: all` and any other workspace, so one client's numbers cannot mix with another's. Unlocked `cosmic mcp` behaves as before.
+- **Ad-platform purchases against Shopify orders.** On a Shopify store, reconcile runs `ad_platform_purchases`. It compares Meta purchases and Google Ads conversions with Shopify orders over the window. A warning means an ad platform reported more purchases than Shopify, which can happen when the browser pixel and server conversions both fire. The check skips with a clear reason when Shopify or the ad platform is not connected, or has no purchase rows. MCP `reconcile` returns that status as `campaign_gate`.
+
 ## 0.25.0 (2026-12-02)
 
 Sign-in hardening. Cosmic Cloud sign-in tokens now end after a set time, and this release tells you when yours ends and warns you 14 days before. `cosmic logout` now cancels the token on Cosmic Cloud, not only on this machine. Each part also works against an older Cosmic Cloud that does not have the matching server change yet.
