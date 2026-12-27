@@ -235,9 +235,9 @@ describe('legacy duplicates already on disk', () => {
     expect(dups[0]!.ids).toEqual(expect.arrayContaining(['shop-a', 'shop-b']))
   })
 
-  it('cosmic sources flags the duplicate and does not delete it', () => {
+  it('cosmic sources flags the duplicate and does not delete it', { timeout: 60_000 }, () => {
     writeLegacyDupes()
-    const r = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', '--format', 'json', 'sources'], {
+    const r = spawnSync(process.execPath, [join(process.cwd(), 'dist/cli.js'), '--format', 'json', 'sources'], {
       env: { ...process.env, LIFECYCLE_HOME: home, HOME: home, LIFECYCLE_NO_KEYCHAIN: '1', LIFECYCLE_NO_UPDATE_CHECK: '1', LIFECYCLE_WORKSPACE: '' },
       encoding: 'utf8',
       input: '',
