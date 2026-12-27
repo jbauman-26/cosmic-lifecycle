@@ -21,6 +21,9 @@ export function createHandler(db) {
     return async (req, res) => {
         if (req.method !== 'GET')
             return json(res, 405, { error: 'Read-only. Only GET is allowed.' });
+        // A web page that points its own name at 127.0.0.1 still sends that name here; refuse it.
+        if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(req.headers.host ?? ''))
+            return json(res, 403, { error: 'Open this address as 127.0.0.1 or localhost.' });
         const url = new URL(req.url ?? '/', 'http://127.0.0.1');
         try {
             if (url.pathname === '/') {

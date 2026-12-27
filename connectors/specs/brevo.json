@@ -6,7 +6,7 @@
     {
       "name": "api_key",
       "label": "Brevo API key",
-      "help": "In Brevo open the SMTP & API settings page (https://app.brevo.com/settings/keys/api), go to the API keys tab and click Generate a new API key, named Cosmic Lifecycle. Copy the key right away; Brevo shows it only once. Brevo API keys cannot be scoped or made read-only: every key has full account access, so store it as a secret and delete it when you disconnect. This connector only sends GET requests. If Authorized IPs is switched on for your account (your name at the top right, then Security, then Authorized IPs), requests from an IP that is not on the list are rejected even with a valid key, so add the IP this machine connects from."
+      "help": "In Brevo open the SMTP & API settings page (https://app.brevo.com/settings/keys/api), go to the API keys tab and click Generate a new API key, named Starstead Lifecycle. Copy the key right away; Brevo shows it only once. Brevo API keys cannot be scoped or made read-only: every key has full account access, so store it as a secret and delete it when you disconnect. This connector only sends GET requests. If Authorized IPs is switched on for your account (your name at the top right, then Security, then Authorized IPs), requests from an IP that is not on the list are rejected even with a valid key, so add the IP this machine connects from."
     }
   ],
   "params": [],

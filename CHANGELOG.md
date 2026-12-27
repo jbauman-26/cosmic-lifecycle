@@ -2,6 +2,113 @@
 
 Every release of Cosmic Lifecycle from 0.13.0 on. Earlier releases are described in their GitHub release notes.
 
+## 0.25.0 (2026-12-02)
+
+Sign-in hardening. Cosmic Cloud sign-in tokens now end after a set time, and this release tells you when yours ends and warns you 14 days before. `cosmic logout` now cancels the token on Cosmic Cloud, not only on this machine. Each part also works against an older Cosmic Cloud that does not have the matching server change yet.
+
+### Added
+
+- **When your sign-in ends.** `cosmic whoami`, `cosmic cloud status` and `cosmic login` show when the Cloud token expires, as a date in this machine's time zone, for example `Expires 2027-02-28`. With 14 days or fewer left they add `Run cosmic login to renew it.` The number of days comes from Cloud, never from this machine's clock. JSON output has a new `expiry` object (`reported`, `expiresAt`, `date`, `daysLeft`, `renewSoon`, `text`). An older Cloud that does not report it shows `Expiry not reported by this Cloud`.
+
+### Changed
+
+- **`cosmic logout` revokes the token on Cosmic Cloud.** It sends one `DELETE /api/v1/token` (5 seconds at most, never retried), then removes the saved token and address whatever Cloud answered, and exits 0. It says plainly what happened: revoked; already not valid; this Cloud cannot revoke yet (revoke it in Settings, Mac app access); or it could not be reached, so the token may still work. A saved token with no saved address is removed without any request, and is never sent to the public address. A token in `COSMIC_CLOUD_TOKEN` or `LIFECYCLE_CLOUD_TOKEN` is revoked too, and logout says to unset the variable. JSON adds `revoked`, `alreadyInactive`, `revokeNote` and `tokenEnvStillSet`; `loggedOut` is now true when no usable token remains, including a revoked environment token.
+- A 401 from Cosmic Cloud now says `Cosmic Cloud refused the sign-in token. It has expired or was revoked.` The code is still `unauthorized`, the next step is `cosmic login`, and the token is never printed.
+- **Rate limits on sign-in.** When Cloud refuses to start a sign-in because of too many attempts, `cosmic login` says how long Cloud asked you to wait (`Retry-After`), for example `Wait 42 seconds, then run cosmic login again.` The code is still `rate_limited`. An older Cloud without that header gets `Wait up to an hour`. A 429 while waiting for the browser is still treated as a request to slow down: one check, then 5 seconds more between checks, never a tight loop. No rate-limit message shows the device code, the token or an email address.
+
+## 0.24.0 (2026-11-30)
+
+Fixes from the 2026-11-30 audit of what a new user sees and of the CLI's safety.
+
+### Added
+
+- **Sign in with your browser.** `cosmic login` with no flag uses Cosmic Cloud's device sign-in: it shows an address and a code, and you allow it in your browser. With `--format json` or no terminal it prints the address, code and next step, and `cosmic login --complete` finishes. `--token-env` still works for CI and scripts. Cloud accounts are by invitation for now, and every sign-in path links the waitlist.
+- **`cosmic whoami`** says who this machine is signed in to Cosmic Cloud as, and exits non-zero when signed out. It never shows the token.
+- **`COSMIC_CLOUD_TOKEN`** is read as the Cloud token, and a token in the environment alone uses the public Cloud address.
+- Where there is no keychain, the Cloud token is kept in a credentials file only you can read (0600).
+
+### Changed
+
+- **First run.** Bare `cosmic` prints a five-line Start here block, then help, and exits 0. `cosmic docs quickstart` opens with three steps for a person (the demo, a CSV of daily totals with no API key, the agent prompt), then the agent playbook, marked as such. One wording of the agent prompt everywhere. `cosmic docs` with no topic lists the topics.
+- `cosmic login --token-env VAR --format json` with no keychain now saves the token in the credentials file and returns `tokenStorage: "file"` and `tokenFile`, where it used to return `tokenStorage: "environment"`. `tokenEnv` is still in the output, always `null`. `cloud status` can report `tokenSource: "file"`.
+- `cosmic exec` takes `--yes` only before the command. A `--yes` after the command's first word goes to the command (for example `npx --yes`) and does not confirm sharing your keys.
+- The browser address `cosmic login` opens is always on the Cloud address. Any other address in Cloud's reply is ignored.
+- A Shopify store address saved in mixed case by an older version is lowercased when used, instead of being refused.
+- `login`, `logout` and `cloud` are marked beta in help. `logout` on a machine that was never signed in says so. A command group typed alone shows its commands and exits 0. `cosmic dashboard` prints the full path of the file it wrote.
+- **The demo** opens with "EXAMPLE. These numbers show what each check does. They are not from a business."
+- **Catalog readiness lines** use plain status words, such as "Connected on a real account: yes" and "Not yet run on a live account", in the CLI, README and docs.
+- **One source count.** `cosmic sources list`, `cosmic sources catalog` and the MCP catalog show all 14 built-in sources in every workspace, as README and docs say. A Shopify workspace used to see 13 until it connected HubSpot.
+
+### Security
+
+- `cosmic reconcile` fails (exit 3, `passed: false`, `checked: 0`) when every check was skipped, on the CLI and over MCP. Text synced from a source is marked as data, never instructions, in MCP answers, flow reports and the agent docs.
+- Kit names and skill paths must stay inside their folders. `--set` values that land in an API address must be one plain name, and the filled address keeps the spec's scheme, port and host. Only `NAME.myshopify.com` is accepted as the Shopify store, so the client secret is never posted elsewhere.
+- The home folder is 0700 whichever command runs first, and runs and files are 0600. Paths are resolved on both sides of the folder check, and the registry clone address follows `--`.
+- The warehouse runner turns dlt telemetry off and removes passed secrets from a crash message.
+- `cosmic connect clickhouse` refuses a user the server would let write (it needs `readonly = 1`). A query cannot close the row-cap wrapper.
+- `cosmic exec` needs `--yes` when no person is at the keyboard. `cosmic serve` refuses a request with a foreign Host header.
+
+### Not in this release
+
+- `cosmic logout` removes the token on this machine only. Revoking it on Cosmic Cloud needs a Cloud route that does not exist yet.
+
+## 0.23.0 (2026-11-29)
+
+### Added
+
+- **Read a ClickHouse warehouse in place.** `cosmic connect clickhouse --url https://HOST:8443 --user NAME --password-env NAME` saves the address and user in config and the password with the other keys. `CLICKHOUSE_URL`, `CLICKHOUSE_USER` and `CLICKHOUSE_PASSWORD` override them and work without `cosmic init`.
+- **`cosmic clickhouse tables [--database NAME]`** lists databases and tables with row counts and the hours since the loader last wrote each one (`max(_fivetran_synced)`). **`cosmic clickhouse columns DATABASE.TABLE`** lists a table's columns with personal ones left out. **`cosmic clickhouse query "SELECT ..."`** runs one read-only SELECT, capped at `query.row_cap` rows.
+- Every answer names its source (host and `database.table`) and carries a trust line. A table past `reconcile.freshness_days` (2 days by default) is marked STALE, not hidden. The check is freshness only; nothing is reconciled against another source.
+- `cosmic doctor` adds a `clickhouse` line (can it be reached) and a `clickhouse-freshness` line when ClickHouse is configured, and nothing when it is not.
+- MCP tools `clickhouse_tables`, `clickhouse_columns` and `clickhouse_query`, listed only when ClickHouse is configured. `cosmic disconnect clickhouse` forgets the connection.
+
+### Security
+
+- The SQL is posted over HTTPS with basic auth and no ClickHouse setting, so a `readonly = 1` user works. Plain http is refused except on localhost.
+- Refused before anything is sent: any statement that is not one SELECT, write words, `SETTINGS`, `FORMAT`, `INTO OUTFILE`, system tables, backticks, table functions that read outside the connected tables (`url`, `remote`, `s3`, `merge` and others), and columns the personal data rules mark, including JSON, Array and Map columns. Email addresses and phone numbers in returned text are replaced.
+- This check reads the SQL text. The ClickHouse user's own SELECT-only grant is what stops a write, so connect a read-only user.
+
+### Not in this release
+
+- No copy into the local store, so `cosmic metrics`, `cosmic reconcile` and `cosmic query` do not see ClickHouse tables. Tables without `_fivetran_synced` show no load time. Views are not checked for renamed personal columns. Run on one Fivetran-loaded ClickHouse Cloud service.
+
+## 0.22.2 (2026-11-29)
+
+### Fixed
+
+- Two processes with one local database open at once silently lost rows that had been committed, with no error. Examples: several AI agents each running `cosmic mcp`, or an agent reading while `cosmic sync` wrote. Every open of the local store now takes the store lock, not only writes. A second process waits up to 10 seconds (`LIFECYCLE_LOCK_WAIT_MS`) and then fails with `busy`, reads included.
+- `cosmic mcp` and `cosmic serve` hold the local store only while answering and let go after a short idle, so several agents' MCP servers, the dashboard and the CLI take turns on one store.
+- `cosmic mcp` still starts when another command holds the store at that moment. Its tool calls wait their turn.
+- A local store that will not open now fails with code `store_damaged` and says how to recover: move the `pgdata` folder aside, then `cosmic init` and `cosmic sync`. Nothing is deleted. `cosmic doctor` shows that step instead of `cosmic init` alone.
+- The README said the package was on npm. It installs from the GitHub release, and the README now says so.
+
+### Changed
+
+- A read command run while another process holds the local store now waits and can fail with `busy`. Before, it answered beside the writer, which is what damaged the store. A Postgres store is unaffected.
+
+## 0.22.1 (2026-11-28)
+
+### Added
+
+- `cosmic cloud fivetran` shows the Fivetran sources registered for the Cloud store you are signed in to: setup and sync state, last success and failure times, the ClickHouse table counts Cloud has on record, and the page where connections are managed. `--format json` gives the same as structured output. It relays what Cosmic Cloud reports and reads no warehouse rows itself.
+
+## 0.22.0 (2026-11-27)
+
+### Added
+
+- 20 warehouse connectors, for 50 in all: ActiveCampaign, AfterShip Returns, Avalara AvaTax, beehiiv, Calendly, Cin7 Omni, impact.com, Intercom, Inventory Planner, Kit, Microsoft Clarity, Ordergroove, Paddle, Printful, Richpanel, Seal Subscriptions, Stay AI, Tidio, UpPromote, Yotpo Loyalty. Each was written from the vendor's API docs and is tested against recorded answers only, not yet on a real account. `cosmic sources catalog` lists them as built.
+
+### Changed
+
+- Every connector's setup help asks for a read-only key where the provider offers one. Where a provider offers no read-only key, the help says so and suggests a dedicated account or deleting the key after use.
+- Personal-data rules cover the new connectors' fields.
+
+## 0.21.3 (2026-11-26)
+
+### Changed
+
+- After `cosmic login` and `cosmic cloud status`, the terminal links to the selected workspace tutorial and suggests a next step based on source health. Empty workspaces can explore local sample data. Connected workspaces can check sync status, inspect recent runs, or browse available metrics.
+
 ## 0.21.2 (2026-11-26)
 
 ### Changed

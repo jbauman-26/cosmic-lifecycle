@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
 import { migrate, wrapPglite, type Db } from '../src/db.js'
 import { TOLERANCE, type Tolerances } from '../src/reconcile.js'
@@ -13,7 +13,12 @@ const T = (o: Partial<Tolerances> = {}): Tolerances => ({ ...TOLERANCE, days: 90
 const ws = { type: 'shopify', reference: 'shopify', referenceSet: true, title: 'Store' } as const
 const opts = (o: VerdictOptions = {}): VerdictOptions => ({ tolerances: T(), workspace: ws, connected: ['shopify'], name: 'acme', ...o })
 
-// Months relative to today, so the tests never age.
+// A fixed clock. On the real one these tests failed from the 30th of any month: orders dated the
+// 10th of last month then sit outside Shopify's 60-day window (src/verdict.ts) and the month reads incomplete.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-15T12:00:00Z') })
+afterAll(() => vi.useRealTimers())
+
+// Months relative to that clock.
 const monthOf = (offset: number) => {
   const d = new Date()
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + offset, 1)).toISOString().slice(0, 7)
@@ -155,7 +160,8 @@ describe('verdictFor: what must hold a KPI back', () => {
 
   it('a source that is syncing right now is withheld', async () => {
     await syncShopify(db, async () => orders(LAST, 801), async () => 801)
-    await db.query(`INSERT INTO meta_sync_run (run_id, source, started_at, status) VALUES ('r2', 'shopify', now(), 'running')`)
+    // The clock is fixed, so place this run after the finished one by hand.
+    await db.query(`INSERT INTO meta_sync_run (run_id, source, started_at, status) VALUES ('r2', 'shopify', $1, 'running')`, [new Date(Date.now() + 1000).toISOString()])
     const v = await verdictFor(db, LAST, opts())
     expect(orderKpi(v).status).toBe('withheld')
     expect(orderKpi(v).reason).toContain('still syncing')

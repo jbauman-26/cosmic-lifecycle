@@ -1,3 +1,4 @@
+import { chmodSync, mkdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { CliError } from './errors.js';
@@ -18,6 +19,21 @@ export const appHome = () => {
     const ws = workspaceName();
     return ws ? join(baseHome(), 'workspaces', ws) : baseHome();
 };
+// Every writer calls this, so the folder is private (0700) whichever command runs first.
+export function ensureHome() {
+    const home = appHome();
+    mkdirSync(home, { recursive: true, mode: 0o700 });
+    for (const d of new Set([baseHome(), home])) {
+        try {
+            if ((statSync(d).mode & 0o077) !== 0)
+                chmodSync(d, 0o700);
+        }
+        catch {
+            // A folder owned by someone else (a shared LIFECYCLE_HOME): leave its mode alone.
+        }
+    }
+    return home;
+}
 export const workspacesDir = () => join(baseHome(), 'workspaces');
 export const configPath = () => join(appHome(), 'config.json');
 export const localDbPath = () => join(appHome(), 'pgdata');

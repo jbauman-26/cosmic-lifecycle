@@ -10,7 +10,7 @@ import { PIPELINE_TOOLS, type PipelineTool, type Query } from './pipeline.js'
 // Nothing is copied. `cosmic connect pipeline` without --source lists the tables in one schema, and from then on
 // `cosmic schema`, `cosmic query` and the MCP server read them in place, read-only, through the database URL in an
 // environment variable. Personal columns are left out of the schema and refused in queries by the same rule list
-// the rest of Cosmic uses (src/personal.ts), and returned text is scrubbed for email addresses and phone numbers.
+// the rest of Starstead uses (src/personal.ts), and returned text is scrubbed for email addresses and phone numbers.
 //
 // The only check these tables get is freshness: when the loader last wrote to each one (Fivetran's _fivetran_synced,
 // Airbyte's _airbyte_extracted_at). Their numbers are not reconciled against anything, and every answer says so.
@@ -88,7 +88,7 @@ export async function tableFreshness(query: Query, tool: PipelineTool, schema: s
 }
 
 const ago = (h: number) => (h < 1 ? 'less than an hour ago' : h < 48 ? `${Math.round(h)} hours ago` : `${Math.floor(h / 24)} days ago`)
-export const FRESHNESS_ONLY = 'Freshness only: Cosmic checks when the loader last wrote these tables, not whether their numbers are right. They are not reconciled against any other source.'
+export const FRESHNESS_ONLY = 'Freshness only: Starstead checks when the loader last wrote these tables, not whether their numbers are right. They are not reconciled against any other source.'
 
 /** The trust line for answers from these tables. It never says "passed". */
 export function freshnessTrust(schema: string, fresh: TableFreshness[], maxDays: number): FreshnessTrust {

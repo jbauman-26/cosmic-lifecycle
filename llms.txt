@@ -1,9 +1,30 @@
-# Cosmic CLI: agent setup playbook
+# Starstead CLI quickstart
 
-This is the setup guide for any coding or chat agent installing Cosmic CLI (npm package cosmic-lifecycle, command cosmic or lifecycle).
+For you, in three steps:
+
+1. See every check work, no keys needed. The numbers are an example, not a business:
+     cosmic demo
+2. Load your own numbers with no API key. Export daily totals from any tool to a CSV
+   with a date column, then:
+     cosmic init --type shopify    (or ecommerce, saas, b2b, agency, creator)
+     cosmic sources import NAME --csv FILE
+3. Hand the rest to your AI agent. In Claude Code, Cursor or Codex, paste:
+     Set up Starstead for my business by following the output of cosmic docs quickstart.
+   It connects each source and never asks you to paste a key into the chat.
+
+To see every number on one page, run cosmic dashboard. It writes lifecycle-dashboard.html
+in the folder you run it from, and the file stays on this machine.
+
+Everything below is for your AI agent.
+
+---
+
+# Starstead CLI: agent setup playbook
+
+This is the setup guide for any coding or chat agent installing Starstead CLI (npm package cosmic-lifecycle, command cosmic, starstead or lifecycle).
 A person with the CLI installed starts it by pasting one line into their agent:
 
-  Set up Cosmic CLI by following the output of cosmic docs quickstart
+  Set up Starstead for my business by following the output of cosmic docs quickstart.
 
 Follow this playbook in order, then stop and report what is live. Do not invent another setup flow.
 
@@ -28,7 +49,7 @@ customer records, and has no account or server of ours in the path.
 
 1. Install, if cosmic --version does not answer (Node 20 or newer):
      npm install -g https://github.com/jbauman-26/cosmic-lifecycle/releases/latest/download/cosmic-lifecycle.tgz
-2. Show it working with no keys, on labeled sample data:
+2. Show it working with no keys, on an example (not a business):
      cosmic demo
 3. Set up the local database, saying what kind of business this is:
      cosmic init --type shopify    (or ecommerce, saas, b2b, agency, creator)
@@ -39,6 +60,12 @@ customer records, and has no account or server of ours in the path.
    If the user already loads Stripe or Shopify with Fivetran or Airbyte into their own Postgres,
    read those tables instead of connecting the API again:
      cosmic connect pipeline --tool fivetran --source stripe --schema stripe --url-env PIPELINE_DATABASE_URL
+   If the loader writes to ClickHouse, read it in place with a read-only user:
+     cosmic connect clickhouse --url https://HOST:8443 --user NAME --password-env CLICKHOUSE_PASSWORD
+   (or set CLICKHOUSE_URL, CLICKHOUSE_USER and CLICKHOUSE_PASSWORD, which needs no cosmic init)
+     cosmic clickhouse tables
+     cosmic clickhouse query "SELECT ... FROM database.table"
+   Quote the source and trust line with any number from it, and say so first when a table is STALE.
 4. Connect ONE source first, the one the user relies on most. For a store, Klaviyo
    takes about 2 minutes:
      cosmic sources catalog
@@ -58,6 +85,7 @@ customer records, and has no account or server of ours in the path.
 ## Only after that, if the user asks
 
 - Agent access in Claude Code: `claude mcp add lifecycle -- cosmic mcp`
+  Several agents can each run `cosmic mcp` on one machine: on the local database they take turns, each holding it only while answering. A call made while a sync runs waits up to 10 seconds, then answers `busy`.
 - Slash commands: `cosmic skills sync`
 - Runbooks: `cosmic kits list`, then `cosmic kits add NAME`
 - A daily sync from their own GitHub: `cosmic deploy --repo OWNER/NAME`, then `cosmic jobs list`

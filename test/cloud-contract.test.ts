@@ -6,7 +6,7 @@ import { CliError } from '../src/errors.js'
 import { accountSkillFiles } from '../src/skills.js'
 import { cloudRunRecord } from '../src/tools.js'
 
-// The CLI's half of the contract with Cosmic Cloud API v1. test/fixtures/cloud-replies.json holds replies
+// The CLI's half of the contract with Starstead Cloud API v1. test/fixtures/cloud-replies.json holds replies
 // recorded from the real Cloud handlers while this CLI ran against them (cosmic-cloud test/cli-contract.test.ts,
 // with RECORD_CLI_REPLIES). Here the client reads each recorded reply, so a change on either side that breaks
 // a shape or a code fails one of the two repos. Re-record after a Cloud change: see that test's header.
@@ -31,7 +31,7 @@ function client(r: Reply) {
 }
 const code = async (p: Promise<unknown>) => p.then(() => 'no error', (e) => (e instanceof CliError ? e.code : `not a CliError: ${e}`))
 
-describe(`replies recorded from Cosmic Cloud (CLI ${fixture.cli})`, () => {
+describe(`replies recorded from Starstead Cloud (CLI ${fixture.cli})`, () => {
   it('GET /store: login and cloud status read the store and its connections', async () => {
     const r = reply('GET', '/store', 200)
     const { fetchFn } = client(r)

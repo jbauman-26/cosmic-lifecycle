@@ -1,7 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { z } from 'zod'
-import { configPath } from './paths.js'
+import { configPath, ensureHome } from './paths.js'
 import { CliError } from './errors.js'
 
 const Config = z
@@ -29,7 +28,7 @@ const Config = z
     registry: z.object({ uri: z.string() }).partial().optional(),
     deploy: z.object({ repo: z.string() }).partial().optional(),
     update: z.object({ check: z.boolean() }).partial().optional(),
-    // Where Cosmic Cloud lives. The store token is in the keychain, never here.
+    // Where Starstead Cloud lives. The store token is in the keychain, never here.
     cloud: z.object({ url: z.string() }).partial().optional(),
     // 0.19.0: Stripe or Shopify read from tables a person's own Fivetran or Airbyte loads. The database URL
     // stays in the environment variable named here, never in this file.
@@ -38,6 +37,8 @@ const Config = z
       // 0.21.0: any other schema a loader writes, read in place and checked for freshness only.
       schemas: z.record(z.string(), z.object({ tool: z.enum(['fivetran', 'airbyte']), urlEnv: z.string(), connectedAt: z.string(), tables: z.array(z.string()) })).default({}),
     }).optional(),
+    // A ClickHouse warehouse read in place over HTTPS. The password is in the keychain or the environment, never here.
+    clickhouse: z.object({ url: z.string(), user: z.string(), connectedAt: z.string() }).optional(),
     // Warehouse sources: settings only. Their keys live in the keychain or the environment.
     warehouse: z
       .object({
@@ -68,7 +69,7 @@ export function readRawConfig(): Record<string, any> {
 }
 
 function writeRaw(data: Record<string, unknown>) {
-  mkdirSync(dirname(configPath()), { recursive: true, mode: 0o700 })
+  ensureHome()
   // Config holds no secrets, but it does name the store.
   writeFileSync(configPath(), JSON.stringify(data, null, 2) + '\n', { mode: 0o600 })
 }
@@ -107,7 +108,7 @@ export const SETTINGS = {
     if (v !== 'true' && v !== 'false') throw new CliError('Use true or false.', 'cosmic config set update.check false', 'bad_value')
     return v === 'true'
   } },
-  'cloud.url': { description: 'Cosmic Cloud address. cosmic login sets it', parse: (v: string) => {
+  'cloud.url': { description: 'Starstead Cloud address. cosmic login sets it', parse: (v: string) => {
     let u: URL | null = null
     try {
       u = new URL(v)

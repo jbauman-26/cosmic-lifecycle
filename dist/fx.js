@@ -1,7 +1,7 @@
 import { fetchJson, HttpError } from './http.js';
 import { CliError } from './errors.js';
 import { apiBase } from './sources/api-base.js';
-// Exchange rates for one total across stores. The same source and the same rule as the Cosmic AI
+// Exchange rates for one total across stores. The same source and the same rule as the Starstead AI
 // app (cosmic-ai-desktop/src/shared/margin.ts), so both print the same total for the same day:
 // Frankfurter's v1 API, which republishes the European Central Bank's daily reference rates. Free,
 // no key, free for commercial use per its FAQ (https://frankfurter.dev).

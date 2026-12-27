@@ -144,7 +144,7 @@ describe('0.17.1 contribution margin names ad spend it leaves out', () => {
 describe('0.18.0 the cosmic command', () => {
   it('ships cosmic, lifecycle and cosmic-lifecycle as the same binary, and help names the one you typed', () => {
     const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
-    expect(pkg.bin).toEqual({ cosmic: 'dist/cli.js', lifecycle: 'dist/cli.js', 'cosmic-lifecycle': 'dist/cli.js' })
+    expect(pkg.bin).toEqual({ cosmic: 'dist/cli.js', starstead: 'dist/cli.js', lifecycle: 'dist/cli.js', 'cosmic-lifecycle': 'dist/cli.js' })
     const dir = mkdtempSync(join(tmpdir(), 'lc-0180-bin-'))
     const env = { ...process.env, LIFECYCLE_HOME: home, LIFECYCLE_NO_KEYCHAIN: '1', LIFECYCLE_NO_UPDATE_CHECK: '1' }
     for (const name of ['cosmic', 'lifecycle']) {

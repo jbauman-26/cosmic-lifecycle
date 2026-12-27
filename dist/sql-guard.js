@@ -12,6 +12,20 @@ export function assertNoBlockedFunctions(sql) {
     if (m)
         throw new CliError(`${(m[1] ?? 'query()').toLowerCase()} is blocked: it can run other SQL or read system data.`, 'cosmic schema', 'blocked_object');
 }
+/** The query is wrapped as SELECT * FROM (query) LIMIT n, so a stray ) would close the wrapper and slip the row cap. */
+export function assertBalanced(tokens) {
+    let depth = 0;
+    for (const t of tokens) {
+        if (t.kind !== 'op')
+            continue;
+        if (t.value === '(')
+            depth++;
+        else if (t.value === ')' && --depth < 0)
+            break;
+    }
+    if (depth !== 0)
+        throw new CliError('The parentheses in that query do not match.', 'Close every ( with a ) and try again.', 'bad_sql');
+}
 const refuse = (why) => {
     throw new CliError(`That query was refused because it could return personal details. ${why}`, 'cosmic schema --format json marks personal columns. Name the other columns you need one by one, each table right after FROM or JOIN.', 'personal_column');
 };
