@@ -4,9 +4,13 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-// Sprint 4 slice 1: one page per first-run command, checked against the built CLI.
+// Sprint 4: one page per documented command, checked against the built CLI.
 
-const COMMANDS = ['demo', 'init', 'status', 'doctor', 'reconcile', 'metrics', 'mcp'] as const
+const COMMANDS = ['demo', 'init', 'status', 'doctor', 'reconcile', 'metrics', 'mcp', 'docs', 'connect', 'sync', 'sources', 'workspace', 'schema', 'query'] as const
+const CONNECT_SUBS = ['klaviyo', 'shopify', 'ga4', 'stripe', 'clickhouse', 'pipeline', 'meta', 'hubspot', 'google-ads', 'google-merchant-center', 'microsoft-ads', 'linkedin-ads', 'reddit-ads', 'snapchat-ads', 'tiktok-ads', 'pinterest-ads'] as const
+const SOURCES_SUBS = ['catalog', 'list', 'import'] as const
+const WORKSPACE_SUBS = ['show', 'list'] as const
+const METRICS_SUBS = ['list', 'show', 'save', 'delete', 'run', 'candidates'] as const
 const PAGES = COMMANDS.map((name) => join('docs', 'commands', `${name}.md`))
 const INDEX = join('docs', 'commands', 'README.md')
 
@@ -43,8 +47,8 @@ const BANG = /!/
 const EMOJI = /\p{Extended_Pictographic}/u
 const VENDORS = /\b(openai|anthropic|grok bot|chatgpt|gemini)\b/i
 
-describe('command docs slice 1', { timeout: 90_000 }, () => {
-  it('has an index and one page per first-run command, linked from the index and COMMANDS.md', () => {
+describe('command docs', { timeout: 90_000 }, () => {
+  it('has an index and one page per documented command, linked from the index and COMMANDS.md', () => {
     expect(existsSync(INDEX)).toBe(true)
     const index = readFileSync(INDEX, 'utf8')
     expect(readFileSync('docs/COMMANDS.md', 'utf8')).toContain('commands/README.md')
@@ -60,7 +64,10 @@ describe('command docs slice 1', { timeout: 90_000 }, () => {
     const sliceHelp = [
       globalHelp,
       ...COMMANDS.map((name) => helpText([name])),
-      ...['list', 'show', 'save', 'delete', 'run', 'candidates'].map((sub) => helpText(['metrics', sub])),
+      ...METRICS_SUBS.map((sub) => helpText(['metrics', sub])),
+      ...CONNECT_SUBS.map((sub) => helpText(['connect', sub])),
+      ...SOURCES_SUBS.map((sub) => helpText(['sources', sub])),
+      ...WORKSPACE_SUBS.map((sub) => helpText(['workspace', sub])),
     ].join('\n')
     for (const name of COMMANDS) {
       const page = readFileSync(join('docs', 'commands', `${name}.md`), 'utf8')
@@ -74,8 +81,26 @@ describe('command docs slice 1', { timeout: 90_000 }, () => {
         expect(sliceHelp, `${name} documents ${flag}`).toContain(flag)
       }
       if (name === 'metrics') {
-        for (const sub of ['list', 'show', 'save', 'delete', 'run', 'candidates']) {
+        for (const sub of METRICS_SUBS) {
           expect(page).toContain(`metrics ${sub}`)
+          expect(commandHelp).toContain(sub)
+        }
+      }
+      if (name === 'connect') {
+        for (const sub of CONNECT_SUBS) {
+          expect(page).toContain(`connect ${sub}`)
+          expect(commandHelp).toContain(sub)
+        }
+      }
+      if (name === 'sources') {
+        for (const sub of SOURCES_SUBS) {
+          expect(page).toContain(`sources ${sub}`)
+          expect(commandHelp).toContain(sub)
+        }
+      }
+      if (name === 'workspace') {
+        for (const sub of WORKSPACE_SUBS) {
+          expect(page).toContain(`workspace ${sub}`)
           expect(commandHelp).toContain(sub)
         }
       }
@@ -114,6 +139,26 @@ describe('command docs slice 1', { timeout: 90_000 }, () => {
     expect(readFileSync('docs/commands/reconcile.md', 'utf8')).toMatch(/Fresh home \| 1/)
     expect(readFileSync('docs/commands/reconcile.md', 'utf8')).toMatch(/After `init --type shopify` \| 3/)
     expect(readFileSync('docs/commands/demo.md', 'utf8')).toMatch(/does not replace `init`/)
+
+    expect(cosmic(empty, ['docs']).code).toBe(0)
+    expect(cosmic(empty, ['docs', 'nope']).code).toBe(1)
+    expect(cosmic(empty, ['sources']).code).toBe(0)
+    expect(cosmic(empty, ['workspace', 'show']).code).toBe(0)
+    expect(cosmic(empty, ['connect']).code).toBe(0)
+    expect(cosmic(empty, ['sync']).code).toBe(1)
+    expect(cosmic(empty, ['schema']).code).toBe(1)
+    expect(cosmic(empty, ['query', 'SELECT 1']).code).toBe(1)
+    expect(cosmic(ready, ['docs', 'quickstart']).code).toBe(0)
+    expect(cosmic(ready, ['sources', 'list']).code).toBe(0)
+    expect(cosmic(ready, ['workspace', 'show']).code).toBe(0)
+    expect(cosmic(ready, ['schema']).code).toBe(0)
+    expect(cosmic(ready, ['query', 'SELECT 1 AS n']).code).toBe(0)
+    expect(cosmic(ready, ['sync']).code).toBe(1)
+    expect(cosmic(ready, ['connect', 'klaviyo', '--key-env', 'QA_FAKE_KLAVIYO']).code).toBe(1)
+    expect(readFileSync('docs/commands/sync.md', 'utf8')).toMatch(/Fresh home \| 1/)
+    expect(readFileSync('docs/commands/schema.md', 'utf8')).toMatch(/Fresh home \| 1/)
+    expect(readFileSync('docs/commands/query.md', 'utf8')).toMatch(/Fresh home \| 1/)
+    expect(readFileSync('docs/commands/docs.md', 'utf8')).toMatch(/cosmic docs nope/)
   })
 
   it('records the live MCP handshake name from cosmic mcp', async () => {
