@@ -2,7 +2,7 @@
 
 One page per command, written from the built CLI on this branch. Each page lists the usage and flags from `<command> --help`, then examples that were run on a fresh temp home.
 
-These seven pages cover the first commands a new workspace uses.
+These fourteen pages cover the first commands a new workspace uses, then the next commands on that path.
 
 | Command | Page | What it is for |
 |---|---|---|
@@ -13,5 +13,12 @@ These seven pages cover the first commands a new workspace uses.
 | `reconcile` | [reconcile.md](reconcile.md) | Prove the numbers agree across sources. |
 | `metrics` | [metrics.md](metrics.md) | List, show, and run verified metrics. |
 | `mcp` | [mcp.md](mcp.md) | Start the read-only MCP server. |
+| `docs` | [docs.md](docs.md) | Read the built-in docs. |
+| `connect` | [connect.md](connect.md) | Connect a data source. |
+| `sync` | [sync.md](sync.md) | Pull fresh totals, then reconcile. |
+| `sources` | [sources.md](sources.md) | Catalog, connected sources, and CSV import. |
+| `workspace` | [workspace.md](workspace.md) | Workspace type, source of truth, named workspaces. |
+| `schema` | [schema.md](schema.md) | List tables and columns. |
+| `query` | [query.md](query.md) | Run one read-only SQL query. |
 
 The job list for every command is still [docs/COMMANDS.md](../COMMANDS.md).
