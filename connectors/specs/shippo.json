@@ -6,7 +6,7 @@
     {
       "name": "api_token",
       "label": "Live API token",
-      "help": "Log in to the Shippo API portal (https://portal.goshippo.com/api-config/api), open API Configuration, Developer keys, and click Create new live key (it starts with shippo_live_). Shippo keys have no read-only scope option; this connector only sends GET requests. Use a shippo_test_ key only if you want test-mode data, since test and live data are separate."
+      "help": "Log in to the Shippo API portal (https://portal.goshippo.com/api-config/api), open API Configuration, Developer keys, and click Create new live key (it starts with shippo_live_). Shippo keys have no read-only scope option; this connector only sends GET requests. Use a shippo_test_ key only if you want Shippo's test data, since test and live data are separate."
     }
   ],
   "params": [],

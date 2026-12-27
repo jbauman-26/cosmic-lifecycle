@@ -13,6 +13,9 @@ const FLOWS = [
   { id: 'F4', name: 'Win-Back', status: 'draft', recipients: 0, revenuePerDay: 0 },
 ]
 
+// The first line of every demo. The numbers are an example, never a business's own.
+export const DEMO_BANNER = 'EXAMPLE. These numbers show what each check does. They are not from a business.'
+
 // Fixed numbers, so the demo is the same every run. All of it is invented, and
 // every line of output says so.
 export function sampleOrders(): RawOrder[] {

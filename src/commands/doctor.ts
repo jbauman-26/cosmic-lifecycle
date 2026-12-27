@@ -18,13 +18,16 @@ import { SnapchatAds, snapAccessToken } from '../sources/snapchat-ads.js'
 import { TikTokAds } from '../sources/tiktok-ads.js'
 import { PinterestAds, pinterestAccessToken } from '../sources/pinterest-ads.js'
 import { CliError } from '../errors.js'
+import { clickhouseChecks } from '../clickhouse.js'
+import { settingValue } from '../config.js'
 
 type Check = { name: string; ok: boolean; detail: string; next?: string }
 
 export async function doctor(): Promise<{ healthy: boolean; checks: Check[] }> {
   const checks: Check[] = []
   if (!existsSync(configPath())) {
-    return { healthy: false, checks: [{ name: 'setup', ok: false, detail: 'Not set up.', next: 'cosmic init' }] }
+    // ClickHouse reads work from the environment alone, so they are still checked here.
+    return { healthy: false, checks: [{ name: 'setup', ok: false, detail: 'Not set up.', next: 'cosmic init' }, ...(await clickhouseChecks(settingValue('reconcile.freshness_days')))] }
   }
   const config = readConfig()
   checks.push({ name: 'setup', ok: true, detail: `Database: ${config.database.kind}` })
@@ -211,6 +214,9 @@ export async function doctor(): Promise<{ healthy: boolean; checks: Check[] }> {
     }
   }
 
+  // ClickHouse is optional: no line at all unless it is configured.
+  checks.push(...(await clickhouseChecks(settingValue('reconcile.freshness_days'))))
+
   let db: Db | undefined
   try {
     db = await openDb()
@@ -227,7 +233,9 @@ export async function doctor(): Promise<{ healthy: boolean; checks: Check[] }> {
       })
     }
   } catch (e) {
-    checks.push({ name: 'database', ok: false, detail: e instanceof Error ? e.message : String(e), next: 'cosmic init' })
+    // busy and store_damaged carry their own next step; anything else means not set up.
+    const next = e instanceof CliError && (e.code === 'busy' || e.code === 'store_damaged') ? e.next : 'cosmic init'
+    checks.push({ name: 'database', ok: false, detail: e instanceof Error ? e.message : String(e), next })
   } finally {
     await db?.close()
   }

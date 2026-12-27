@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { z } from 'zod';
-import { appHome } from './paths.js';
+import { appHome, ensureHome } from './paths.js';
 import { CliError } from './errors.js';
 import { VERSION } from './version.js';
 // Kits live in their own git repo, so a kit fix ships without a CLI release.
@@ -96,8 +96,8 @@ export function ensureRegistry(opts = {}) {
     const now = opts.now ?? Date.now();
     if (!existsSync(join(dir, '.git'))) {
         rmSync(dir, { recursive: true, force: true });
-        mkdirSync(dirname(dir), { recursive: true });
-        const r = git(['clone', '--depth', '1', '--quiet', uri.replace(/^git\+/, ''), dir]);
+        ensureHome();
+        const r = git(['clone', '--depth', '1', '--quiet', '--', uri.replace(/^git\+/, ''), dir]);
         if (r.ok) {
             stamp(dir);
             return { dir, uri, source: 'cache' };
@@ -124,9 +124,18 @@ export function readManifest(kitDir) {
         throw new CliError(`No kit.yaml in ${kitDir}.`, 'cosmic kits validate', 'bad_kit');
     return KitManifest.parse(parse(readFileSync(p, 'utf8')));
 }
+// A kit name becomes a folder name in the skills folder and in `kits add`, so only plain slugs are used,
+// and a kit's path must stay inside the registry. An entry that breaks either is left out.
+export const KIT_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 export function readIndex(reg) {
     const raw = JSON.parse(readFileSync(join(reg.dir, 'index.json'), 'utf8'));
-    return (raw.kits ?? []);
+    const root = resolve(reg.dir);
+    return (raw.kits ?? []).filter((k) => {
+        if (typeof k?.name !== 'string' || !KIT_NAME.test(k.name) || typeof k.path !== 'string')
+            return false;
+        const p = resolve(root, k.path);
+        return p.startsWith(root + sep);
+    });
 }
 export function listKits(reg, type) {
     return readIndex(reg)

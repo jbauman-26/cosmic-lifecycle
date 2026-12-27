@@ -146,7 +146,7 @@ export function reportRequest(account, since, until) {
             ExcludeReportHeader: true,
             Format: 'Csv',
             FormatVersion: '2.0',
-            ReportName: 'Cosmic Lifecycle campaign daily',
+            ReportName: 'Starstead Lifecycle campaign daily',
             ReturnOnlyCompleteData: false,
             Type: 'CampaignPerformanceReportRequest',
             Aggregation: 'Daily',

@@ -16,7 +16,7 @@ import { accountSkillFiles, findSecrets, readSkillDir, SKILL_MAX_BYTES, skillsSt
 import { ensureRegistry, showKit } from '../src/registry.js'
 import { loaderFailed, syncSources } from '../src/warehouse.js'
 import { DOCS } from '../src/docs.js'
-import { SECRET_NAMES, envName } from '../src/secrets.js'
+import { SECRET_NAMES, deleteSecret, envName, setSecret } from '../src/secrets.js'
 import { VERSION } from '../src/version.js'
 
 type Fake = { url: string; token: string; requests: { method: string; path: string; query: string; authorization: string | null; body: any }[]; skills: Map<string, { path: string; content: string }[]>; toolRuns: any[]; close: () => Promise<void> }
@@ -107,7 +107,7 @@ describe('the Cloud client', () => {
       expect(await code(call())).toBe('not_built')
     }
     const e = await c.schema().catch((x) => x as CliError)
-    expect(e.message).toBe('Cosmic Cloud does not have this yet (GET /schema).')
+    expect(e.message).toBe('Starstead Cloud does not have this yet (GET /schema).')
     expect(e.next).toMatch(/without --cloud/)
     // The store route exists, so login still works against an older Cloud.
     expect((await c.store()).store.id).toBe('sample_store')
@@ -212,7 +212,7 @@ describe('login, logout and --cloud, through the real CLI', () => {
 
     const login = await run(['login', '--url', f.url, '--token-env', 'MY_TOKEN'], { MY_TOKEN: f.token })
     expect(login.status, login.stderr).toBe(0)
-    expect(login.json()).toMatchObject({ loggedIn: true, url: f.url, store: { id: 'sample_store', name: 'Sample store' }, tokenStorage: 'environment', tokenEnv: 'LIFECYCLE_CLOUD_TOKEN' })
+    expect(login.json()).toMatchObject({ loggedIn: true, url: f.url, store: { id: 'sample_store', name: 'Sample store' }, tokenStorage: 'file' })
     expect(readRawConfig().cloud).toEqual({ url: f.url })
 
     expect((await run(['cloud', 'status'])).json()).toMatchObject({ loggedIn: true, reachable: true, urlSource: 'config', tokenSource: 'env', store: { name: 'Sample store' }, connections: [{ source: 'klaviyo', status: 'working' }, { source: 'meta', status: 'failed', statusCode: 'key_rejected' }] })
@@ -244,13 +244,14 @@ describe('login, logout and --cloud, through the real CLI', () => {
       child.on('close', () => done(out))
     })
     all.push(text)
-    expect(text).toMatch(/Logged in to Cosmic Cloud\. Store: Sample store/)
+    expect(text).toMatch(/Logged in to Starstead Cloud\. Store: Sample store/)
+    expect(text).toContain('Meta Ads needs attention')
+    expect(text).toContain(`${f.url}/tutorial?workspace=sample_store`)
 
     const logout = await run(['logout'])
-    expect(logout.json()).toMatchObject({ loggedOut: true, urlRemoved: true, note: expect.stringMatching(/LIFECYCLE_CLOUD_TOKEN is still set/) })
+    expect(logout.json()).toMatchObject({ loggedOut: false, urlRemoved: true, note: expect.stringMatching(/LIFECYCLE_CLOUD_TOKEN is still set/) })
     expect(readRawConfig().cloud).toBeUndefined()
-    // The token is still in the environment, but no address is saved: nothing is sent, not even to the
-    // public address, and every --cloud command says not_logged_in.
+    // Nothing saved and nothing in the environment: every --cloud command says not_logged_in and sends nothing.
     const sent = f.requests.length
     const fetches: string[] = []
     vi.stubGlobal('fetch', async (u: string) => {
@@ -258,15 +259,19 @@ describe('login, logout and --cloud, through the real CLI', () => {
       throw new Error('no call expected')
     })
     for (const args of [['query', 'SELECT 1', '--cloud'], ['schema', '--cloud'], ['metrics', 'list', '--cloud'], ['metrics', 'run', 'shopify_orders', '--cloud'], ['sources', 'list', '--cloud'], ['sync', '--cloud'], ['skills', 'delete', 'x']]) {
-      expect((await run(args)).error(), args.join(' ')).toMatchObject({ code: 'not_logged_in' })
+      const r = await cli(args)
+      all.push(r.stdout, r.stderr)
+      expect(r.error(), args.join(' ')).toMatchObject({ code: 'not_logged_in' })
     }
-    const stillSet = (await run(['cloud', 'status'])).json()
-    expect(stillSet).toMatchObject({ loggedIn: false, tokenSource: 'env', urlSource: 'default', note: expect.stringMatching(/no Cloud address is saved/) })
     expect(f.requests.length).toBe(sent)
-    // In this process too: a token, no address, so the client refuses before any fetch.
-    process.env.LIFECYCLE_CLOUD_TOKEN = f.token
+    // A token saved on this machine with no address goes nowhere, not even to the public address.
+    setSecret('cloud-token', f.token)
     expect(() => new CloudClient()).toThrow(/Not logged in/)
+    // A token in the environment alone goes to the public address (audit item 13), never anywhere else.
+    process.env.LIFECYCLE_CLOUD_TOKEN = f.token
+    expect(new CloudClient().url).toBe(DEFAULT_CLOUD_URL)
     delete process.env.LIFECYCLE_CLOUD_TOKEN
+    deleteSecret('cloud-token')
     expect(fetches).toEqual([])
     const out = await cli(['cloud', 'status'], { LIFECYCLE_CLOUD_URL: f.url })
     all.push(out.stdout, out.stderr)
@@ -283,7 +288,8 @@ describe('login, logout and --cloud, through the real CLI', () => {
     const f = await fakeCloud()
     expect((await cli(['login', '--url', f.url, '--token-env', 'MY_TOKEN'], { MY_TOKEN: 'cck_wrong' })).error()).toMatchObject({ code: 'unauthorized' })
     expect((await cli(['login', '--url', f.url, '--token-env', 'MY_TOKEN'])).error()).toMatchObject({ code: 'missing_secret' })
-    expect((await cli(['login', '--url', f.url])).error()).toMatchObject({ code: 'missing_secret' })
+    // With no --token-env, login starts the browser sign-in; this Cloud has no such route.
+    expect((await cli(['login', '--url', f.url])).error()).toMatchObject({ code: 'not_built' })
     const before = f.requests.length
     expect((await cli(['login', '--url', 'http://cloud.example.com', '--token-env', 'MY_TOKEN'], { MY_TOKEN: f.token })).error()).toMatchObject({ code: 'bad_url' })
     expect(f.requests.length).toBe(before)
@@ -296,7 +302,7 @@ describe('login, logout and --cloud, through the real CLI', () => {
     for (const args of [['schema', '--cloud'], ['query', 'SELECT 1', '--cloud'], ['metrics', 'list', '--cloud'], ['metrics', 'run', 'shopify_orders', '--cloud'], ['logs', '--cloud'], ['skills', 'delete', 'x']]) {
       const r = await cli(args, env)
       expect(r.status, args.join(' ')).toBe(1)
-      expect(r.error(), args.join(' ')).toMatchObject({ code: 'not_built', error: expect.stringMatching(/^Cosmic Cloud does not have this yet/) })
+      expect(r.error(), args.join(' ')).toMatchObject({ code: 'not_built', error: expect.stringMatching(/^Starstead Cloud does not have this yet/) })
     }
     await f.close()
     fakes = []
@@ -307,7 +313,7 @@ describe('login, logout and --cloud, through the real CLI', () => {
 
   it('keeps logs --cloud as the GitHub Actions log for a machine that is not logged in', async () => {
     const r = await cli(['logs', '--cloud'])
-    // No deploy repo here, so the old path fails the old way: it never reached for Cosmic Cloud.
+    // No deploy repo here, so the old path fails the old way: it never reached for Starstead Cloud.
     expect(r.status).toBe(1)
     expect(r.error().code).not.toBe('not_logged_in')
   }, 30_000)
@@ -482,7 +488,7 @@ describe('skills push, delete and sync with the store\'s own skills', () => {
     const shapes: Record<string, string> = {
       'a Stripe key': stripe,
       'a private key': `-----BEGIN ${'RSA '}PRIVATE KEY-----`,
-      'a Cosmic Cloud token': FAKE_TOKEN,
+      'a Starstead Cloud token': FAKE_TOKEN,
       'an AWS access key': `AKIA${'ABCDEFGHIJKLMNOP'}`,
       'a GitHub token': `ghp_${'a'.repeat(36)}`,
       'a key or password': `api_key = "${'q7'.repeat(16)}"`,
@@ -622,25 +628,25 @@ describe('loader_failed', () => {
 })
 
 describe('busy, reviewed', () => {
-  it('lets a read answer while a writer holds the store, without writing beside it', async () => {
+  // 0.22.2: reads used to answer here. Two processes with a local store open damage it, so reads wait and say busy too.
+  it('stops reads and writes alike while a writer holds the store, without touching its lock', async () => {
     expect((await cli(['init'])).status).toBe(0)
     // This test process plays a sync that is still running.
     writeFileSync(join(home, 'write.lock'), JSON.stringify({ pid: process.pid, command: 'sync', startedAt: new Date().toISOString() }))
     const env = { LIFECYCLE_LOCK_WAIT_MS: '200' }
     for (const args of [['logs'], ['metrics', 'candidates'], ['report', 'revenue-per-flow'], ['audit', 'flows']]) {
-      const r = await cli(args, env)
-      expect(r.status, `${args.join(' ')}: ${r.stderr}`).toBe(0)
+      expect((await cli(args, env)).error(), args.join(' ')).toMatchObject({ code: 'busy' })
     }
     expect((await cli(['reconcile'], env)).error()).toMatchObject({ code: 'busy' })
     expect((await cli(['sync'], env)).error()).toMatchObject({ code: 'busy' })
-    // The lock is still the writer's: no read took it over or removed it.
+    // The lock is still the writer's: nothing took it over or removed it.
     expect(JSON.parse(readFileSync(join(home, 'write.lock'), 'utf8')).pid).toBe(process.pid)
   }, 120_000)
 })
 
 describe('docs and release', () => {
   it('documents every new command, code and variable', () => {
-    for (const cmd of ['cosmic login [--url URL] --token-env VAR', 'cosmic logout', 'cosmic cloud status', 'skills sync|status|uninstall', 'skills push DIRECTORY', 'skills delete SLUG', 'abort RUN', '--cloud']) expect(DOCS.commands, cmd).toContain(cmd)
+    for (const cmd of ['cosmic login [--url URL] [--no-browser] [--complete] [--token-env VAR]', 'cosmic logout', 'cosmic whoami', 'cosmic cloud status', 'skills sync|status|uninstall', 'skills push DIRECTORY', 'skills delete SLUG', 'abort RUN', '--cloud']) expect(DOCS.commands, cmd).toContain(cmd)
     for (const c of ['not_logged_in', 'unauthorized', 'not_built', 'cloud_unreachable', 'cloud_error', 'bad_url', 'bad_token', 'unknown_table', 'loader_failed', 'busy', 'too_large', 'secret_found', 'bad_skill', 'unknown_skill', 'cannot_abort', 'not_running']) {
       expect(DOCS.troubleshooting, c).toMatch(new RegExp(`^  ${c}\\s`, 'm'))
     }

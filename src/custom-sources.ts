@@ -3,7 +3,7 @@ import type { Db, Tx } from './db.js'
 import { CliError } from './errors.js'
 
 // Custom sources: bring any other tool's daily totals in from a CSV export.
-// Cosmic connects a few sources natively and
+// Starstead connects a few sources natively and
 // takes the long tail as daily totals you export, which keeps the no-customer-records
 // rule: a column that looks personal, or any value that is not a number, is refused.
 
