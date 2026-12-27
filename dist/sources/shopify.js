@@ -7,8 +7,11 @@ const VERSION = SHOPIFY_VERSION;
 // whenever a saved config is used.
 export const SHOPIFY_STORE = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
 // Lowercases first: a store saved in mixed case by an older version still works.
+// Protocol and a trailing slash are stripped so NorthWind.myshopify.com/ is the same store.
 export function assertShopifyStore(raw) {
-    const store = raw.trim().toLowerCase();
+    let store = raw.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+    if (store.includes('/'))
+        store = store.split('/')[0];
     if (!SHOPIFY_STORE.test(store))
         throw new CliError(`${JSON.stringify(store).slice(0, 80)} is not a Shopify store address.`, 'Use the address that ends in .myshopify.com, such as your-store.myshopify.com. It is in Shopify admin under Settings, Domains.', 'bad_store');
     return store;

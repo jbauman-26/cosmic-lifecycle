@@ -6,23 +6,23 @@ import { CliError } from './errors.js'
 const Config = z
   .object({
     database: z.object({ kind: z.enum(['local', 'postgres']) }),
-    shopify: z.object({ store: z.string(), clientId: z.string() }).optional(),
-    klaviyo: z.object({ connected: z.literal(true) }).optional(),
-    ga4: z.object({ property: z.string(), clientId: z.string() }).optional(),
-    stripe: z.object({ mode: z.enum(['test', 'live']), subscriptions: z.boolean() }).optional(),
-    meta: z.object({ account: z.string(), name: z.string(), currency: z.string(), timezone: z.string() }).optional(),
-    'google-ads': z.object({ customer: z.string(), loginCustomer: z.string().optional(), clientId: z.string(), name: z.string(), currency: z.string(), timezone: z.string(), testAccount: z.boolean() }).optional(),
-    'reddit-ads': z.object({ account: z.string(), clientId: z.string(), name: z.string(), currency: z.string(), timezone: z.string() }).optional(),
-    'snapchat-ads': z.object({ account: z.string(), clientId: z.string(), name: z.string(), currency: z.string(), timezone: z.string(), organizationId: z.string().optional() }).optional(),
+    shopify: z.object({ store: z.string(), clientId: z.string(), id: z.string().optional() }).optional(),
+    klaviyo: z.object({ connected: z.literal(true), account: z.string().optional(), id: z.string().optional() }).optional(),
+    ga4: z.object({ property: z.string(), clientId: z.string(), id: z.string().optional() }).optional(),
+    stripe: z.object({ mode: z.enum(['test', 'live']), subscriptions: z.boolean(), account: z.string().optional(), id: z.string().optional() }).optional(),
+    meta: z.object({ account: z.string(), name: z.string(), currency: z.string(), timezone: z.string(), id: z.string().optional() }).optional(),
+    'google-ads': z.object({ customer: z.string(), loginCustomer: z.string().optional(), clientId: z.string(), name: z.string(), currency: z.string(), timezone: z.string(), testAccount: z.boolean(), id: z.string().optional() }).optional(),
+    'reddit-ads': z.object({ account: z.string(), clientId: z.string(), name: z.string(), currency: z.string(), timezone: z.string(), id: z.string().optional() }).optional(),
+    'snapchat-ads': z.object({ account: z.string(), clientId: z.string(), name: z.string(), currency: z.string(), timezone: z.string(), organizationId: z.string().optional(), id: z.string().optional() }).optional(),
     // clientId is the TikTok app id. The access token is in the keychain, never here.
-    'tiktok-ads': z.object({ account: z.string(), clientId: z.string(), name: z.string(), currency: z.string(), timezone: z.string() }).optional(),
-    'pinterest-ads': z.object({ account: z.string(), clientId: z.string(), name: z.string(), currency: z.string(), timezone: z.string() }).optional(),
-    hubspot: z.object({ portal: z.string(), currency: z.string() }).optional(),
-    'google-merchant-center': z.object({ account: z.string(), clientId: z.string(), name: z.string() }).optional(),
+    'tiktok-ads': z.object({ account: z.string(), clientId: z.string(), name: z.string(), currency: z.string(), timezone: z.string(), id: z.string().optional() }).optional(),
+    'pinterest-ads': z.object({ account: z.string(), clientId: z.string(), name: z.string(), currency: z.string(), timezone: z.string(), id: z.string().optional() }).optional(),
+    hubspot: z.object({ portal: z.string(), currency: z.string(), id: z.string().optional() }).optional(),
+    'google-merchant-center': z.object({ account: z.string(), clientId: z.string(), name: z.string(), id: z.string().optional() }).optional(),
     // customer is the manager account (CustomerId header) the user reaches the ad account through.
-    'microsoft-ads': z.object({ account: z.string(), customer: z.string(), clientId: z.string(), name: z.string(), currency: z.string(), timezone: z.string() }).optional(),
+    'microsoft-ads': z.object({ account: z.string(), customer: z.string(), clientId: z.string(), name: z.string(), currency: z.string(), timezone: z.string(), id: z.string().optional() }).optional(),
     // LinkedIn reports by UTC day, so timezone is always UTC.
-    'linkedin-ads': z.object({ account: z.string(), clientId: z.string(), name: z.string(), currency: z.string(), timezone: z.string(), test: z.boolean() }).optional(),
+    'linkedin-ads': z.object({ account: z.string(), clientId: z.string(), name: z.string(), currency: z.string(), timezone: z.string(), test: z.boolean(), id: z.string().optional() }).optional(),
     // What kind of business this is, and which source the trust gate checks against. Missing means shopify.
     workspace: z.object({ type: z.string(), reference: z.string() }).partial().optional(),
     registry: z.object({ uri: z.string() }).partial().optional(),
@@ -38,7 +38,7 @@ const Config = z
       schemas: z.record(z.string(), z.object({ tool: z.enum(['fivetran', 'airbyte']), urlEnv: z.string(), connectedAt: z.string(), tables: z.array(z.string()) })).default({}),
     }).optional(),
     // A ClickHouse warehouse read in place over HTTPS. The password is in the keychain or the environment, never here.
-    clickhouse: z.object({ url: z.string(), user: z.string(), connectedAt: z.string() }).optional(),
+    clickhouse: z.object({ url: z.string(), user: z.string(), connectedAt: z.string(), id: z.string().optional() }).optional(),
     // Warehouse sources: settings only. Their keys live in the keychain or the environment.
     warehouse: z
       .object({
@@ -74,15 +74,38 @@ function writeRaw(data: Record<string, unknown>) {
   writeFileSync(configPath(), JSON.stringify(data, null, 2) + '\n', { mode: 0o600 })
 }
 
+export function writeRawConfig(data: Record<string, unknown>) {
+  writeRaw(data)
+}
+
+// Native sections that older files may store as an array of rows. The rest of the CLI
+// still reads one object per provider; extra rows stay on disk until disconnect.
+const LEGACY_ARRAY_SECTIONS = ['shopify', 'klaviyo', 'ga4', 'stripe', 'meta', 'hubspot', 'google-ads', 'google-merchant-center', 'microsoft-ads', 'linkedin-ads', 'reddit-ads', 'snapchat-ads', 'tiktok-ads', 'pinterest-ads', 'clickhouse'] as const
+
+function coerceLegacySections(raw: Record<string, any>): Record<string, any> {
+  const next = { ...raw }
+  for (const key of LEGACY_ARRAY_SECTIONS) {
+    const value = next[key]
+    if (Array.isArray(value) && value.length && value[0] && typeof value[0] === 'object') next[key] = value[0]
+  }
+  return next
+}
+
 export function readConfig(): Config {
-  const raw = readRawConfig()
+  const raw = coerceLegacySections(readRawConfig())
   const parsed = Config.safeParse(raw)
   if (!parsed.success) throw new CliError('Not set up yet.', 'cosmic init', 'not_initialized')
   return parsed.data
 }
 
 export function writeConfig(config: Config) {
-  writeRaw({ ...readRawConfig(), ...config })
+  const raw = readRawConfig()
+  const next: Record<string, unknown> = { ...raw, ...config }
+  // A write of the coerced object must not drop extra duplicate rows already on disk.
+  for (const key of LEGACY_ARRAY_SECTIONS) {
+    if (Array.isArray(raw[key])) next[key] = raw[key]
+  }
+  writeRaw(next)
 }
 
 // Settings a person may change with `cosmic config`. Sources and the database

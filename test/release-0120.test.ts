@@ -292,7 +292,7 @@ describe('connect without a keychain', () => {
     expect(r).toMatchObject({ connected: true, account: 'Acme Tea', keyStorage: 'environment', keyEnv: ['LIFECYCLE_KLAVIYO_READ_KEY'] })
     expect(r.keyNote).toMatch(/set LIFECYCLE_KLAVIYO_READ_KEY in the environment whenever you sync/)
     expect(JSON.stringify(r)).not.toContain('pk_test_not_a_real_key_0120')
-    expect(readRawConfig().klaviyo).toEqual({ connected: true })
+    expect(readRawConfig().klaviyo).toMatchObject({ connected: true, account: 'ACC1' })
     expect(JSON.stringify(readRawConfig())).not.toContain('pk_test')
   })
 

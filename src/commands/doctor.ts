@@ -20,6 +20,7 @@ import { PinterestAds, pinterestAccessToken } from '../sources/pinterest-ads.js'
 import { CliError } from '../errors.js'
 import { clickhouseChecks } from '../clickhouse.js'
 import { settingValue } from '../config.js'
+import { duplicateFinding } from '../connections.js'
 
 type Check = { name: string; ok: boolean; detail: string; next?: string }
 
@@ -31,6 +32,8 @@ export async function doctor(): Promise<{ healthy: boolean; checks: Check[] }> {
   }
   const config = readConfig()
   checks.push({ name: 'setup', ok: true, detail: `Database: ${config.database.kind}` })
+  const duplicates = duplicateFinding()
+  if (duplicates) checks.push(duplicates)
 
   // A store needs Klaviyo and Shopify, as in 0.13. Any other workspace needs its source of truth,
   // and Klaviyo and Shopify are checked only once connected.
