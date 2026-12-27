@@ -98,7 +98,7 @@ dlt status, for the record: HubSpot, Salesforce, Pipedrive, Google Ads and Strip
 
 ## 5. Contribution margin and one total across stores
 
-Added at the coordinator's request for the beta readiness plan (WP8). Contract for the app and Cloud: `cosmic-ai-desktop/docs/margin-contract.md`.
+Contract for the app and Cloud: `cosmic-ai-desktop/docs/margin-contract.md`.
 
 - Costs: the app's `costs.json` in the workspace folder (cost of goods from Shopify product costs, a percent, or a cost per SKU; shipping; payment fees; ad sources). Shopify product costs and SKU sales are read in `src/sources/shopify-costs.ts`. Fulfillment has no field of its own in the app's file; put it in shipping per order.
 - Metrics: `cogs`, `gross_margin`, `contribution_margin_before_ads`, `contribution_margin`, `contribution_margin_percent`, `cost_coverage`. `contribution_margin` returns the app's answer: `total`, `rows`, `included`, `missing`, `orders_without_cost`, `trust`.
