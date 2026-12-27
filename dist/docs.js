@@ -37,6 +37,7 @@ Shopify, about 15 minutes:
    unselected. This keeps personal fields out by design.
 4. export SHOPIFY_SECRET=your_client_secret
 5. cosmic connect shopify --store NAME.myshopify.com --client-id ID --secret-env SHOPIFY_SECRET
+   Connecting the same store again keeps the existing connection.
 
 Stripe, about 3 minutes (optional, for subscriptions and repeat payments):
 1. In Stripe open Developers, API keys, Create restricted key.
@@ -514,6 +515,8 @@ cosmic config list|get|set|unset KEY [VALUE]
 cosmic secrets list|set NAME --from-env VAR|delete NAME
 cosmic mcp
 cosmic doctor
+  Reports a duplicate connection when one workspace holds the same store or account twice.
+  Nothing is deleted. Remove the extra with cosmic disconnect SOURCE, then connect that source once.
 cosmic warehouse show|connect|sync|schema|query|scrub [--confirm]|list|disconnect|add-api
 cosmic docs quickstart|setup|workspaces|agents|kits|commands|tools|cloud|warehouse|troubleshooting
 
@@ -812,6 +815,11 @@ Your orders live under a custom Klaviyo metric:
 Klaviyo returns 401:
   The key was revoked or the account changed. Create a Read-Only key and run
   cosmic connect klaviyo again.
+
+A source is listed twice, or doctor reports a duplicate connection:
+  One workspace keeps one connection per store or account. cosmic sources list
+  flags the extra row and does not delete it. Run cosmic disconnect SOURCE,
+  then connect that source once.
 
 Meta refused the token, or says it cannot read the ad account:
   System user tokens can be set to never expire. A token made in the Graph API Explorer lasts hours.

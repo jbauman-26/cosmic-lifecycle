@@ -3,6 +3,7 @@ import { assertNoPersonal, assertReadOnlySql } from './query.js';
 import { trustLine } from './reconcile.js';
 import { ATTRIBUTION_NOTE } from './reports.js';
 import { settingValue } from './config.js';
+import { uniqueConnections } from './connections.js';
 import { readWorkspace, WORKSPACE_TYPES } from './workspace.js';
 import { costsConfigured } from './costs.js';
 import { computeMargin, MARGIN_SQL } from './margin.js';
@@ -309,6 +310,9 @@ export async function runMetric(db, name, days = defaultDays(), now = Date.now()
     const m = findMetric(name);
     assertDays(name, days);
     const since = sinceDate(days, now);
+    // Duplicate connection rows for the same store or account are ignored here.
+    // Checked numbers come from the fact tables, one table per source.
+    uniqueConnections();
     const missing = [];
     for (const s of m.needs) {
         const r = await db.query(`SELECT 1 FROM ${SOURCE_TABLE[s]} LIMIT 1`);

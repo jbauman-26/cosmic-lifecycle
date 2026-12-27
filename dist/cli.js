@@ -78,6 +78,7 @@ import { readFileSync } from 'node:fs';
 import { fetchCostOrders } from './sources/shopify-costs.js';
 import { rollupMetric } from './rollup.js';
 import { assertReference, assertType, isWorkspaceType, readWorkspace, REFERENCE_NAME, TYPES, WORKSPACE_TYPES } from './workspace.js';
+import { alreadyConnectedLine, duplicateConnections } from './connections.js';
 import { pickType } from './commands/init.js';
 import { configPath, ensureHome, workspaceName, workspacesDir } from './paths.js';
 import { existsSync, readdirSync, unlinkSync } from 'node:fs';
@@ -393,19 +394,19 @@ workspaceCmd.command('list').description('Named workspaces on this machine, such
 const connect = program.command('connect').description('Connect a data source');
 connect.command('klaviyo').option('--key-env <name>', 'environment variable holding a read-only private key').action(write('connect klaviyo', async (opts) => {
     const r = await connectKlaviyo(opts);
-    emit(format(), r, () => `Connected to Klaviyo: ${r.account}${keyNote(r)}`);
+    emit(format(), r, () => `${r.deduplicated ? alreadyConnectedLine({ provider: 'klaviyo', account: String(r.account) }) : `Connected to Klaviyo: ${r.account}`}${keyNote(r)}`);
 }));
 connect.command('shopify').option('--shop <domain>', 'the shop domain, NAME.myshopify.com').option('--store <domain>', 'same as --shop, kept so older scripts work').option('--client-id <id>').option('--secret-env <name>', 'environment variable holding the client secret').action(write('connect shopify', async (opts) => {
     const r = await connectShopify({ ...opts, store: opts.shop ?? opts.store });
-    emit(format(), r, () => `Connected to ${r.store}${keyNote(r)}`);
+    emit(format(), r, () => `${r.deduplicated ? alreadyConnectedLine({ provider: 'shopify', account: r.store }) : `Connected to ${r.store}`}${keyNote(r)}`);
 }));
 connect.command('ga4').option('--property <id>').option('--client-id <id>').option('--secret-env <name>').option('--refresh-token-env <name>').action(write('connect ga4', async (opts) => {
     const r = await connectGa4(opts);
-    emit(format(), r, () => `Connected to GA4 property ${r.property}${keyNote(r)}`);
+    emit(format(), r, () => `${r.deduplicated ? alreadyConnectedLine({ provider: 'ga4', account: r.property }) : `Connected to GA4 property ${r.property}`}${keyNote(r)}`);
 }));
 connect.command('stripe').description('Read-only: charges, refunds, subscriptions. Totals only.').option('--key-env <name>', 'environment variable holding a restricted key').action(write('connect stripe', async (opts) => {
     const r = await connectStripe(opts);
-    emit(format(), r, () => [`Connected to Stripe (${r.mode} mode)${r.subscriptions ? '' : '. This key cannot read subscriptions, so MRR is off.'}`, r.note, r.keyNote].filter(Boolean).join('\n'));
+    emit(format(), r, () => [r.deduplicated ? alreadyConnectedLine({ provider: 'stripe', account: r.mode }) : `Connected to Stripe (${r.mode} mode)${r.subscriptions ? '' : '. This key cannot read subscriptions, so MRR is off.'}`, r.note, r.keyNote].filter(Boolean).join('\n'));
 }));
 connect.command('clickhouse').description('Read-only: a ClickHouse warehouse your loader (such as Fivetran) writes to, read in place over HTTPS. Use a user that can only SELECT')
     .option('--url <url>', 'the HTTPS address, such as https://HOST:8443')
@@ -413,7 +414,7 @@ connect.command('clickhouse').description('Read-only: a ClickHouse warehouse you
     .option('--password-env <name>', 'environment variable holding that user\'s password')
     .action(write('connect clickhouse', async (opts) => {
     const r = await connectClickhouse(opts);
-    emit(format(), r, () => [`Connected to ClickHouse at ${r.host} as ${r.user}: ${r.tables} tables in ${r.databases.join(', ') || 'no database'}.`, r.trust.line, 'Next: cosmic clickhouse tables', r.keyNote].filter(Boolean).join('\n'));
+    emit(format(), r, () => [r.deduplicated ? alreadyConnectedLine({ provider: 'clickhouse', account: `${r.host} ${r.user}` }) : `Connected to ClickHouse at ${r.host} as ${r.user}: ${r.tables} tables in ${r.databases.join(', ') || 'no database'}.`, r.trust.line, 'Next: cosmic clickhouse tables', r.keyNote].filter(Boolean).join('\n'));
 }));
 // 0.19.0: bring your own pipeline. Stripe or Shopify tables a Fivetran or Airbyte load keeps in the person's own Postgres.
 // 0.21.0: without --source, any schema the loader writes, read in place and checked for freshness only.
@@ -485,11 +486,11 @@ connect.command('pipeline').description('Read tables your own Fivetran or Airbyt
 }));
 connect.command('meta').description('Read-only: daily spend and results by campaign. No audiences, people or creative.').option('--account <id>', 'ad account id from Ads Manager').option('--token-env <name>', 'environment variable holding a system user token with ads_read').action(write('connect meta', async (opts) => {
     const r = await connectMeta(opts);
-    emit(format(), r, () => `Connected to Meta ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).${keyNote(r)}\nNext: cosmic sync`);
+    emit(format(), r, () => `${r.deduplicated ? alreadyConnectedLine({ provider: 'meta', account: r.account }) : `Connected to Meta ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).`}${keyNote(r)}\nNext: cosmic sync`);
 }));
 connect.command('hubspot').description('Read-only: daily deals, pipeline and new contacts as counts. No contact, company or deal record').option('--token-env <name>', 'environment variable holding a private app token with crm.objects.deals.read and crm.objects.contacts.read').action(write('connect hubspot', async (opts) => {
     const r = await connectHubspot(opts);
-    emit(format(), r, () => `Connected to HubSpot${r.portal ? ` portal ${r.portal}` : ''} (deals without a currency count as ${r.currency}).${keyNote(r)}\nNext: cosmic sync`);
+    emit(format(), r, () => `${r.deduplicated ? alreadyConnectedLine({ provider: 'hubspot', account: r.portal || 'hubspot' }) : `Connected to HubSpot${r.portal ? ` portal ${r.portal}` : ''} (deals without a currency count as ${r.currency}).`}${keyNote(r)}\nNext: cosmic sync`);
 }));
 connect.command('google-ads').description('Read-only: daily cost and results by campaign and ad group. No audiences, keywords, people or creative.')
     .option('--customer <id>', 'Google Ads customer id, such as 123-456-7890')
@@ -499,7 +500,7 @@ connect.command('google-ads').description('Read-only: daily cost and results by 
     .option('--refresh-token-env <name>', 'environment variable holding a refresh token with the adwords scope')
     .action(write('connect google-ads', async (opts) => {
     const r = await connectGoogleAds(opts);
-    emit(format(), r, () => `Connected to Google Ads account ${r.name || r.customer} (${r.currency}, ${r.timezone})${r.testAccount ? ', a test account' : ''}.${keyNote(r)}\nNext: cosmic sync`);
+    emit(format(), r, () => `${r.deduplicated ? alreadyConnectedLine({ provider: 'google-ads', account: r.customer }) : `Connected to Google Ads account ${r.name || r.customer} (${r.currency}, ${r.timezone})${r.testAccount ? ', a test account' : ''}.`}${keyNote(r)}\nNext: cosmic sync`);
 }));
 connect.command('google-merchant-center').description('Read-only: daily clicks and impressions for free listings and Shopping ads, and product counts by status. No product ids, titles or prices.')
     .option('--account <id>', 'Merchant Center account id, the number at the top of Merchant Center')
@@ -508,7 +509,7 @@ connect.command('google-merchant-center').description('Read-only: daily clicks a
     .option('--refresh-token-env <name>', 'environment variable holding a refresh token with the content scope')
     .action(write('connect google-merchant-center', async (opts) => {
     const r = await connectMerchantCenter(opts);
-    emit(format(), r, () => `Connected to Merchant Center account ${r.name || r.account}.${keyNote(r)}\nNext: cosmic sync`);
+    emit(format(), r, () => `${r.deduplicated ? alreadyConnectedLine({ provider: 'google-merchant-center', account: r.account }) : `Connected to Merchant Center account ${r.name || r.account}.`}${keyNote(r)}\nNext: cosmic sync`);
 }));
 connect.command('microsoft-ads').description('Read-only: daily spend and results by campaign from Microsoft Advertising. No audiences, keywords, people or creative.')
     .option('--account <id>', 'account id, the aid= number in the Microsoft Advertising address bar (not the account number)')
@@ -519,7 +520,7 @@ connect.command('microsoft-ads').description('Read-only: daily spend and results
     .option('--developer-token-env <name>', 'environment variable holding the Microsoft Advertising developer token')
     .action(write('connect microsoft-ads', async (opts) => {
     const r = await connectMicrosoftAds(opts);
-    emit(format(), r, () => `Connected to Microsoft Advertising account ${r.name || r.account} (${r.currency}, ${r.timezone}).${keyNote(r)}\nNext: cosmic sync`);
+    emit(format(), r, () => `${r.deduplicated ? alreadyConnectedLine({ provider: 'microsoft-ads', account: r.account }) : `Connected to Microsoft Advertising account ${r.name || r.account} (${r.currency}, ${r.timezone}).`}${keyNote(r)}\nNext: cosmic sync`);
 }));
 connect.command('linkedin-ads').description('Read-only: daily spend and results by campaign from LinkedIn Campaign Manager. No audiences, creatives or member data.')
     .option('--account <id>', 'ad account id, the number after accounts/ in the Campaign Manager address bar')
@@ -528,7 +529,7 @@ connect.command('linkedin-ads').description('Read-only: daily spend and results 
     .option('--refresh-token-env <name>', 'environment variable holding a refresh token with r_ads and r_ads_reporting')
     .action(write('connect linkedin-ads', async (opts) => {
     const r = await connectLinkedinAds(opts);
-    emit(format(), r, () => `Connected to LinkedIn ad account ${r.name || r.account} (${r.currency}, days in UTC)${r.test ? ', a test account that LinkedIn reports no numbers for' : ''}.${keyNote(r)}\nNext: cosmic sync`);
+    emit(format(), r, () => `${r.deduplicated ? alreadyConnectedLine({ provider: 'linkedin-ads', account: r.account }) : `Connected to LinkedIn ad account ${r.name || r.account} (${r.currency}, days in UTC)${r.test ? ', a test account that LinkedIn reports no numbers for' : ''}.`}${keyNote(r)}\nNext: cosmic sync`);
 }));
 connect.command('reddit-ads').description('Read-only: daily spend and results by campaign. No audiences, communities, keywords, people or creative.')
     .option('--account <id>', 'Reddit ad account id, such as a2_abc123, from Accounts in Ads Manager')
@@ -537,7 +538,7 @@ connect.command('reddit-ads').description('Read-only: daily spend and results by
     .option('--refresh-token-env <name>', 'environment variable holding a refresh token with the adsread scope')
     .action(write('connect reddit-ads', async (opts) => {
     const r = await connectRedditAds(opts);
-    emit(format(), r, () => `Connected to Reddit ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).${keyNote(r)}\nNext: cosmic sync`);
+    emit(format(), r, () => `${r.deduplicated ? alreadyConnectedLine({ provider: 'reddit-ads', account: r.account }) : `Connected to Reddit ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).`}${keyNote(r)}\nNext: cosmic sync`);
 }));
 connect.command('snapchat-ads').description('Read-only: daily spend and results by campaign. No audiences, creatives, people or pixel events.')
     .option('--account <id>', 'Snapchat ad account id from Ads Manager')
@@ -546,7 +547,7 @@ connect.command('snapchat-ads').description('Read-only: daily spend and results 
     .option('--refresh-token-env <name>', 'environment variable holding a refresh token with the snapchat-marketing-api scope')
     .action(write('connect snapchat-ads', async (opts) => {
     const r = await connectSnapchatAds(opts);
-    emit(format(), r, () => `Connected to Snapchat ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).${keyNote(r)}\nNext: cosmic sync`);
+    emit(format(), r, () => `${r.deduplicated ? alreadyConnectedLine({ provider: 'snapchat-ads', account: r.account }) : `Connected to Snapchat ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).`}${keyNote(r)}\nNext: cosmic sync`);
 }));
 connect.command('tiktok-ads').description('Read-only: daily spend and results by campaign. No audiences, creatives or people.')
     .option('--account <id>', 'TikTok advertiser id, the number under the account name in TikTok Ads Manager')
@@ -554,7 +555,7 @@ connect.command('tiktok-ads').description('Read-only: daily spend and results by
     .option('--token-env <name>', 'environment variable holding the long-term advertiser access token')
     .action(write('connect tiktok-ads', async (opts) => {
     const r = await connectTiktokAds(opts);
-    emit(format(), r, () => `Connected to TikTok ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).${keyNote(r)}\nNext: cosmic sync`);
+    emit(format(), r, () => `${r.deduplicated ? alreadyConnectedLine({ provider: 'tiktok-ads', account: r.account }) : `Connected to TikTok ad account ${r.name || r.account} (${r.currency}, ${r.timezone}).`}${keyNote(r)}\nNext: cosmic sync`);
 }));
 connect.command('pinterest-ads').description('Read-only: daily spend and results by campaign. No audiences, pins, creatives or people.')
     .option('--account <id>', 'Pinterest ad account id, the number in the Ads Manager address')
@@ -563,7 +564,7 @@ connect.command('pinterest-ads').description('Read-only: daily spend and results
     .option('--refresh-token-env <name>', 'environment variable holding a refresh token with the ads:read scope')
     .action(write('connect pinterest-ads', async (opts) => {
     const r = await connectPinterestAds(opts);
-    emit(format(), r, () => `Connected to Pinterest ad account ${r.name || r.account} (${r.currency}${r.timezone ? `, ${r.timezone}` : ''}).${keyNote(r)}\nNext: cosmic sync`);
+    emit(format(), r, () => `${r.deduplicated ? alreadyConnectedLine({ provider: 'pinterest-ads', account: r.account }) : `Connected to Pinterest ad account ${r.name || r.account} (${r.currency}${r.timezone ? `, ${r.timezone}` : ''}).`}${keyNote(r)}\nNext: cosmic sync`);
 }));
 const collectList = (v, prev = []) => [...prev, v];
 // The store's key for scrambled customer ids: LIFECYCLE_SHOPIFY_CUSTOMER_KEY (the app and Cloud pass it), or this
@@ -1259,7 +1260,12 @@ sources.command('list', { isDefault: true }).description('Which sources are conn
     const db = config ? await openDb().catch(() => null) : null;
     try {
         const r = await sourceStatus(config, (slug) => Boolean(getSecret(SECRET_FOR[slug])), db);
-        emit(format(), r, () => [...r.map((s) => `${s.connected ? 'connected    ' : 'not connected'} ${s.name}${s.lastSync ? `, last sync ${s.lastSync} (${s.lastStatus})` : ''}${s.next ? `\n    Next: ${s.next}` : ''}`), ...(r.some((s) => !s.connected) ? ['', EASY_SETUP] : [])].join('\n'));
+        const dups = duplicateConnections();
+        const flagged = r.map((s) => {
+            const d = dups.find((x) => x.provider === s.slug);
+            return d ? { ...s, duplicate: true, duplicateIds: d.ids, next: `Duplicate connection. ${d.remove}, then connect ${s.slug} once.` } : s;
+        });
+        emit(format(), flagged, () => [...flagged.map((s) => `${s.connected ? 'connected    ' : 'not connected'} ${s.name}${'duplicate' in s && s.duplicate ? ' (duplicate connection)' : ''}${s.lastSync ? `, last sync ${s.lastSync} (${s.lastStatus})` : ''}${s.next ? `\n    Next: ${s.next}` : ''}`), ...(dups.length ? ['', 'A duplicate connection can double-count a checked number. Nothing was deleted.'] : []), ...(flagged.some((s) => !s.connected) ? ['', EASY_SETUP] : [])].join('\n'));
     }
     finally {
         await db?.close();

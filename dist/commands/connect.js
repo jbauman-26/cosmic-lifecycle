@@ -1,4 +1,3 @@
-import { readConfig, writeConfig } from '../config.js';
 import { setSecret, getSecret, envName, keepRotated, useKeychain } from '../secrets.js';
 import { CliError } from '../errors.js';
 import { assertClickhouseReadOnly, clickhouseRun, clickhouseTables, clickhouseUrl } from '../clickhouse.js';
@@ -18,6 +17,7 @@ import { RedditAds, normalizeRedditAccountId, redditAccessToken } from '../sourc
 import { SnapchatAds, normalizeSnapAccountId, snapAccessToken } from '../sources/snapchat-ads.js';
 import { TikTokAds, normalizeAdvertiserId } from '../sources/tiktok-ads.js';
 import { PinterestAds, pinterestAccessToken, normalizeAdAccountId } from '../sources/pinterest-ads.js';
+import { canonicalAccount, dedupeResult, saveProviderSection } from '../connections.js';
 const fromEnv = (name) => {
     const value = name ? process.env[name] : undefined;
     if (!value)
@@ -51,40 +51,45 @@ export async function connectKlaviyo(opts) {
     if (!key)
         throw new CliError('No Klaviyo key given.', 'cosmic connect klaviyo --key-env NAME', 'missing_secret');
     const account = await new Klaviyo(key).account();
+    const accountId = String(account.id ?? account.name ?? 'klaviyo');
+    const dedupe = dedupeResult('klaviyo', accountId);
     const kept = opts.keyEnv ? keepKeys([['klaviyo-read-key', key]]) : NO_KEYS;
-    writeConfig({ ...readConfig(), klaviyo: { connected: true } });
-    return { connected: true, account: account.name ?? account.id, ...kept };
+    saveProviderSection('klaviyo', accountId, { connected: true, account: accountId });
+    return { connected: true, account: account.name ?? account.id, ...dedupe, ...kept };
 }
 export async function connectShopify(opts) {
     if (!opts.store || !opts.clientId)
         throw new CliError('Store and client ID are required.', 'cosmic connect shopify --store NAME.myshopify.com --client-id ID --secret-env NAME');
-    const store = assertShopifyStore(opts.store.trim().toLowerCase());
+    const store = assertShopifyStore(opts.store);
     const secret = opts.secretEnv ? fromEnv(opts.secretEnv) : getSecret('shopify-client-secret');
     if (!secret)
         throw new CliError('No Shopify client secret given.', 'cosmic connect shopify --secret-env NAME', 'missing_secret');
     await shopifyToken(store, opts.clientId, secret);
+    const dedupe = dedupeResult('shopify', store);
     const kept = opts.secretEnv ? keepKeys([['shopify-client-secret', secret]]) : NO_KEYS;
-    writeConfig({ ...readConfig(), shopify: { store, clientId: opts.clientId } });
-    return { connected: true, store, ...kept };
+    saveProviderSection('shopify', store, { store, clientId: opts.clientId });
+    return { connected: true, store, ...dedupe, ...kept };
 }
 export async function connectGa4(opts) {
     if (!opts.property || !opts.clientId)
         throw new CliError('Property and client ID are required.', 'cosmic connect ga4 --property ID --client-id ID --secret-env NAME --refresh-token-env NAME');
+    const property = canonicalAccount('ga4', opts.property);
     const secret = opts.secretEnv ? fromEnv(opts.secretEnv) : getSecret('ga4-client-secret');
     const refresh = opts.refreshTokenEnv ? fromEnv(opts.refreshTokenEnv) : getSecret('ga4-refresh-token');
     if (!secret || !refresh)
         throw new CliError('GA4 credentials are missing.', 'cosmic docs troubleshooting', 'missing_secret');
     const token = await ga4AccessToken(opts.clientId, secret, refresh);
     const today = new Date().toISOString().slice(0, 10);
-    await fetchGa4Daily(opts.property, token, today, today);
+    await fetchGa4Daily(property, token, today, today);
+    const dedupe = dedupeResult('ga4', property);
     const keys = [];
     if (opts.secretEnv)
         keys.push(['ga4-client-secret', secret]);
     if (opts.refreshTokenEnv)
         keys.push(['ga4-refresh-token', refresh]);
     const kept = keys.length ? keepKeys(keys) : NO_KEYS;
-    writeConfig({ ...readConfig(), ga4: { property: opts.property, clientId: opts.clientId } });
-    return { connected: true, property: opts.property, ...kept };
+    saveProviderSection('ga4', property, { property, clientId: opts.clientId });
+    return { connected: true, property, ...dedupe, ...kept };
 }
 export async function connectStripe(opts) {
     const key = opts.keyEnv ? fromEnv(opts.keyEnv) : getSecret('stripe-read-key');
@@ -94,13 +99,15 @@ export async function connectStripe(opts) {
         throw new CliError('That is not a Stripe secret or restricted key.', 'Use a restricted key that starts with rk_live_ or rk_test_.', 'stripe_key');
     const { subscriptions } = await new Stripe(key).check();
     const mode = stripeMode(key);
+    const dedupe = dedupeResult('stripe', mode);
     const kept = opts.keyEnv ? keepKeys([['stripe-read-key', key]]) : NO_KEYS;
-    writeConfig({ ...readConfig(), stripe: { mode, subscriptions } });
+    saveProviderSection('stripe', mode, { mode, subscriptions });
     return {
         ...kept,
         connected: true,
         mode,
         subscriptions,
+        ...dedupe,
         note: isRestrictedKey(key) ? null : 'This is a full secret key, which can also write. A restricted key with Read on Charges and Subscriptions is safer.',
     };
 }
@@ -112,9 +119,10 @@ export async function connectMeta(opts) {
     if (!token)
         throw new CliError('No Meta token given.', 'cosmic connect meta --account ID --token-env META_ADS_TOKEN', 'missing_secret');
     const a = await new MetaAds(token, account).check();
+    const dedupe = dedupeResult('meta', a.id);
     const kept = opts.tokenEnv ? keepKeys([['meta-ads-token', token]]) : NO_KEYS;
-    writeConfig({ ...readConfig(), meta: { account: a.id, name: a.name, currency: a.currency, timezone: a.timezone } });
-    return { connected: true, account: a.id, name: a.name, currency: a.currency, timezone: a.timezone, ...kept };
+    saveProviderSection('meta', a.id, { account: a.id, name: a.name, currency: a.currency, timezone: a.timezone });
+    return { connected: true, account: a.id, name: a.name, currency: a.currency, timezone: a.timezone, ...dedupe, ...kept };
 }
 export async function connectHubspot(opts) {
     const token = opts.tokenEnv ? fromEnv(opts.tokenEnv) : getSecret('hubspot-token');
@@ -123,9 +131,11 @@ export async function connectHubspot(opts) {
     if (/\s/.test(token))
         throw new CliError('That token has spaces or line breaks in it.', 'Copy the access token from the private app again.', 'bad_token');
     const a = await new HubSpot(token).check();
+    const portal = a.portal || 'hubspot';
+    const dedupe = dedupeResult('hubspot', portal);
     const kept = opts.tokenEnv ? keepKeys([['hubspot-token', token]]) : NO_KEYS;
-    writeConfig({ ...readConfig(), hubspot: { portal: a.portal, currency: a.currency } });
-    return { connected: true, portal: a.portal, currency: a.currency, ...kept };
+    saveProviderSection('hubspot', portal, { portal: a.portal, currency: a.currency });
+    return { connected: true, portal: a.portal, currency: a.currency, ...dedupe, ...kept };
 }
 const GOOGLE_ADS_NEXT = 'cosmic connect google-ads --customer 123-456-7890 --client-id ID --secret-env NAME --refresh-token-env NAME';
 // Read only: the refresh token is for the adwords scope, but this CLI only ever calls GoogleAdsService.Search.
@@ -140,14 +150,15 @@ export async function connectGoogleAds(opts) {
         throw new CliError('Google Ads credentials are missing.', GOOGLE_ADS_NEXT, 'missing_secret');
     const token = await googleAdsAccessToken(opts.clientId, secret, refresh);
     const a = await new GoogleAds(token, customer, loginCustomer).check();
+    const dedupe = dedupeResult('google-ads', customer);
     const keys = [];
     if (opts.secretEnv)
         keys.push(['google-ads-client-secret', secret]);
     if (opts.refreshTokenEnv)
         keys.push(['google-ads-refresh-token', refresh]);
     const kept = keys.length ? keepKeys(keys) : NO_KEYS;
-    writeConfig({ ...readConfig(), 'google-ads': { customer, ...(loginCustomer ? { loginCustomer } : {}), clientId: opts.clientId, name: a.name, currency: a.currency, timezone: a.timezone, testAccount: a.testAccount } });
-    return { connected: true, customer, loginCustomer: loginCustomer ?? null, name: a.name, currency: a.currency, timezone: a.timezone, testAccount: a.testAccount, ...kept };
+    saveProviderSection('google-ads', customer, { customer, ...(loginCustomer ? { loginCustomer } : {}), clientId: opts.clientId, name: a.name, currency: a.currency, timezone: a.timezone, testAccount: a.testAccount });
+    return { connected: true, customer, loginCustomer: loginCustomer ?? null, name: a.name, currency: a.currency, timezone: a.timezone, testAccount: a.testAccount, ...dedupe, ...kept };
 }
 const MERCHANT_NEXT = 'cosmic connect google-merchant-center --account 123456789 --client-id ID --secret-env NAME --refresh-token-env NAME';
 // Read only: Google has no read-only Merchant scope, so the refresh token is for the content scope, but this CLI
@@ -162,14 +173,15 @@ export async function connectMerchantCenter(opts, fetcher = fetchJson) {
         throw new CliError('Merchant Center credentials are missing.', MERCHANT_NEXT, 'missing_secret');
     const token = await merchantAccessToken(opts.clientId, secret, refresh, fetcher);
     const a = await new MerchantCenter(token, account, fetcher).check();
+    const dedupe = dedupeResult('google-merchant-center', account);
     const keys = [];
     if (opts.secretEnv)
         keys.push(['google-merchant-center-client-secret', secret]);
     if (opts.refreshTokenEnv)
         keys.push(['google-merchant-center-refresh-token', refresh]);
     const kept = keys.length ? keepKeys(keys) : NO_KEYS;
-    writeConfig({ ...readConfig(), 'google-merchant-center': { account, clientId: opts.clientId, name: a.name } });
-    return { connected: true, account, name: a.name, ...kept };
+    saveProviderSection('google-merchant-center', account, { account, clientId: opts.clientId, name: a.name });
+    return { connected: true, account, name: a.name, ...dedupe, ...kept };
 }
 const MICROSOFT_NEXT = 'cosmic connect microsoft-ads --account ID --client-id ID --secret-env NAME --refresh-token-env NAME --developer-token-env NAME';
 // Read only: the msads.manage scope is the only one Microsoft offers, but this CLI only ever calls GetAccount and
@@ -200,8 +212,9 @@ export async function connectMicrosoftAds(opts, fetcher = fetchJson) {
     // Without a keychain the newer refresh token would be lost here, so it goes to LIFECYCLE_ROTATED_FILE when set.
     if (!useKeychain())
         keepRotated('microsoft-ads-refresh-token', t.refreshToken, refresh);
-    writeConfig({ ...readConfig(), 'microsoft-ads': { account, customer: a.customer, clientId: opts.clientId, name: a.name, currency: a.currency, timezone: a.timezone } });
-    return { connected: true, account, customer: a.customer, name: a.name, currency: a.currency, timezone: a.timezone, ...kept };
+    const dedupe = dedupeResult('microsoft-ads', account);
+    saveProviderSection('microsoft-ads', account, { account, customer: a.customer, clientId: opts.clientId, name: a.name, currency: a.currency, timezone: a.timezone });
+    return { connected: true, account, customer: a.customer, name: a.name, currency: a.currency, timezone: a.timezone, ...dedupe, ...kept };
 }
 const LINKEDIN_NEXT = 'cosmic connect linkedin-ads --account ID --client-id ID --secret-env NAME --refresh-token-env NAME';
 // Read only: the refresh token needs r_ads and r_ads_reporting, and this CLI only ever reads the account, its
@@ -222,8 +235,9 @@ export async function connectLinkedinAds(opts, fetcher = fetchJson) {
     if (opts.refreshTokenEnv)
         keys.push(['linkedin-ads-refresh-token', refresh]);
     const kept = keys.length ? keepKeys(keys) : NO_KEYS;
-    writeConfig({ ...readConfig(), 'linkedin-ads': { account, clientId: opts.clientId, name: a.name, currency: a.currency, timezone: 'UTC', test: a.test } });
-    return { connected: true, account, name: a.name, currency: a.currency, timezone: 'UTC', test: a.test, ...kept };
+    const dedupe = dedupeResult('linkedin-ads', account);
+    saveProviderSection('linkedin-ads', account, { account, clientId: opts.clientId, name: a.name, currency: a.currency, timezone: 'UTC', test: a.test });
+    return { connected: true, account, name: a.name, currency: a.currency, timezone: 'UTC', test: a.test, ...dedupe, ...kept };
 }
 const REDDIT_ADS_NEXT = 'cosmic connect reddit-ads --account a2_abc123 --client-id ID --secret-env NAME --refresh-token-env NAME';
 // Read only: the refresh token carries the adsread scope, and this CLI only reads the account, campaign names and reports.
@@ -242,8 +256,9 @@ export async function connectRedditAds(opts) {
     if (opts.refreshTokenEnv)
         keys.push(['reddit-ads-refresh-token', refresh]);
     const kept = keys.length ? keepKeys(keys) : NO_KEYS;
-    writeConfig({ ...readConfig(), 'reddit-ads': { account, clientId: opts.clientId, name: a.name, currency: a.currency, timezone: a.timezone } });
-    return { connected: true, account, name: a.name, currency: a.currency, timezone: a.timezone, ...kept };
+    const dedupe = dedupeResult('reddit-ads', account);
+    saveProviderSection('reddit-ads', account, { account, clientId: opts.clientId, name: a.name, currency: a.currency, timezone: a.timezone });
+    return { connected: true, account, name: a.name, currency: a.currency, timezone: a.timezone, ...dedupe, ...kept };
 }
 const SNAPCHAT_ADS_NEXT = 'cosmic connect snapchat-ads --account AD_ACCOUNT_ID --client-id ID --secret-env NAME --refresh-token-env NAME';
 // Read only: Snap's snapchat-marketing-api scope also allows writes, but this CLI only reads the account, campaign names and stats.
@@ -262,8 +277,9 @@ export async function connectSnapchatAds(opts) {
     if (opts.refreshTokenEnv)
         keys.push(['snapchat-ads-refresh-token', refresh]);
     const kept = keys.length ? keepKeys(keys) : NO_KEYS;
-    writeConfig({ ...readConfig(), 'snapchat-ads': { account, clientId: opts.clientId, name: a.name, currency: a.currency, timezone: a.timezone, ...(a.organizationId ? { organizationId: a.organizationId } : {}) } });
-    return { connected: true, account, name: a.name, currency: a.currency, timezone: a.timezone, organizationId: a.organizationId || null, ...kept };
+    const dedupe = dedupeResult('snapchat-ads', account);
+    saveProviderSection('snapchat-ads', account, { account, clientId: opts.clientId, name: a.name, currency: a.currency, timezone: a.timezone, ...(a.organizationId ? { organizationId: a.organizationId } : {}) });
+    return { connected: true, account, name: a.name, currency: a.currency, timezone: a.timezone, organizationId: a.organizationId || null, ...dedupe, ...kept };
 }
 const TIKTOK_ADS_NEXT = 'cosmic connect tiktok-ads --account ADVERTISER_ID --app-id ID --token-env NAME';
 // Read only: the token is TikTok's long-term advertiser token, and this CLI only ever calls
@@ -280,8 +296,9 @@ export async function connectTiktokAds(opts, fetcher = fetchJson) {
         throw new CliError('That token has spaces or line breaks in it.', 'Copy the access token again.', 'bad_token');
     const a = await new TikTokAds(token, account, fetcher).check();
     const kept = opts.tokenEnv ? keepKeys([['tiktok-ads-access-token', token]]) : NO_KEYS;
-    writeConfig({ ...readConfig(), 'tiktok-ads': { account, clientId: opts.appId, name: a.name, currency: a.currency, timezone: a.timezone } });
-    return { connected: true, account, appId: opts.appId, name: a.name, currency: a.currency, timezone: a.timezone, ...kept };
+    const dedupe = dedupeResult('tiktok-ads', account);
+    saveProviderSection('tiktok-ads', account, { account, clientId: opts.appId, name: a.name, currency: a.currency, timezone: a.timezone });
+    return { connected: true, account, appId: opts.appId, name: a.name, currency: a.currency, timezone: a.timezone, ...dedupe, ...kept };
 }
 const PINTEREST_ADS_NEXT = 'cosmic connect pinterest-ads --account AD_ACCOUNT_ID --client-id ID --secret-env NAME --refresh-token-env NAME';
 // Read only: the refresh token is for the ads:read scope, and this CLI only ever reads the ad account,
@@ -306,8 +323,9 @@ export async function connectPinterestAds(opts, fetcher = fetchJson) {
     // Pinterest hands back a new refresh token on every refresh, good for 60 days. See keepRotated.
     if (!opts.refreshTokenEnv || !useKeychain())
         keepRotated('pinterest-ads-refresh-token', token.refreshToken, refresh);
-    writeConfig({ ...readConfig(), 'pinterest-ads': { account, clientId: opts.clientId, name: a.name, currency: a.currency, timezone: a.timezone } });
-    return { connected: true, account, name: a.name, currency: a.currency, timezone: a.timezone, refreshTokenRotated: newest !== refresh, ...kept };
+    const dedupe = dedupeResult('pinterest-ads', account);
+    saveProviderSection('pinterest-ads', account, { account, clientId: opts.clientId, name: a.name, currency: a.currency, timezone: a.timezone });
+    return { connected: true, account, name: a.name, currency: a.currency, timezone: a.timezone, refreshTokenRotated: newest !== refresh, ...dedupe, ...kept };
 }
 // A ClickHouse warehouse a loader writes to, read in place. The address and user go in config; the password is
 // kept like any other key. The check reads the table list, so a wrong password or an unreadable service fails here.
@@ -323,6 +341,8 @@ export async function connectClickhouse(opts) {
     const r = await clickhouseTables(settings, run, { maxDays: settingValue('reconcile.freshness_days') });
     await assertClickhouseReadOnly(run);
     const kept = opts.passwordEnv ? keepKeys([['clickhouse-password', password]]) : NO_KEYS;
-    writeConfig({ ...readConfig(), clickhouse: { url: settings.url, user: settings.user, connectedAt: new Date().toISOString() } });
-    return { connected: true, host: r.source.host, user: settings.user, databases: r.source.databases, tables: r.tables.length, trust: r.trust, ...kept };
+    const clickhouseAccount = `${settings.url} ${settings.user}`;
+    const dedupe = dedupeResult('clickhouse', clickhouseAccount);
+    saveProviderSection('clickhouse', clickhouseAccount, { url: settings.url, user: settings.user, connectedAt: new Date().toISOString() });
+    return { connected: true, host: r.source.host, user: settings.user, databases: r.source.databases, tables: r.tables.length, trust: r.trust, ...dedupe, ...kept };
 }
