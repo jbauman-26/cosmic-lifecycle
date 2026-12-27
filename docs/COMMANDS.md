@@ -2,6 +2,8 @@
 
 What each job is called in Starstead Lifecycle, with how it works and why. Everything runs on your own machine, your own GitHub and your own database, and stores totals only.
 
+One page per command, with usage from `--help` and examples run on a fresh home: [docs/commands/README.md](commands/README.md).
+
 | Job | Command | Notes |
 |---|---|---|
 | Sign in and see the account | `login`, `logout`, `cloud status`, `status` | Since 0.13.0, `login --token-env VAR` signs a machine in to the workspace's Starstead Cloud account with a workspace token, and `--cloud` on `query`, `schema`, `metrics list/run`, `sources list`, `sync` and `logs` asks Cloud. Logging in is optional: everything else runs on this machine. `status` is still the first check. |
