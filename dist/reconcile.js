@@ -1,6 +1,49 @@
 import { readRawConfig, settingValue } from './config.js';
 import { readWorkspace, REFERENCE_NAME } from './workspace.js';
 import { readCosts } from './costs.js';
+// A source checked against store orders. A fail here holds the metrics that read that source.
+const STORE_ORDER_CHECK = { shopify: 'orders_complete', klaviyo: 'klaviyo_orders', ga4: 'ga4_purchases' };
+// The day a check first stopped matching, kept until it matches again. A skipped read is not a match and not a new failure.
+function nextHeld(was, status, today) {
+    if (status === 'pass' || status === 'warn')
+        return { matched: true, heldSince: null };
+    if (status === 'fail')
+        return { matched: false, heldSince: was.matched && !was.heldSince ? today : was.heldSince };
+    return was;
+}
+export async function storeOrderHeld(db, needs) {
+    const names = needs.map((s) => STORE_ORDER_CHECK[s]).filter((n) => Boolean(n));
+    if (!names.length)
+        return null;
+    let rows;
+    try {
+        rows = await db.query(`SELECT r.check_name, r.detail, h.held_since FROM meta_reconcile_result r
+       LEFT JOIN meta_check_held h ON h.check_name = r.check_name
+       WHERE r.status = 'fail' AND r.check_name = ANY($1)`, [names]);
+    }
+    catch {
+        // A database from before this table exists has nothing to hold. The next write migrates it.
+        return null;
+    }
+    const byName = new Map(rows.map((r) => [String(r.check_name), r]));
+    for (const name of names) {
+        const row = byName.get(name);
+        if (!row)
+            continue;
+        return { since: row.held_since ? String(row.held_since).slice(0, 10) : null, reason: String(row.detail) };
+    }
+    return null;
+}
+export function heldDetail(detail, held) {
+    if (!held)
+        return detail;
+    const phrase = held.since ? `held since ${held.since}: ${held.reason}` : `held: ${held.reason}`;
+    if (!detail)
+        return phrase;
+    if (detail.includes(phrase))
+        return detail;
+    return `${detail} ${phrase}`;
+}
 // The defaults. Each one can be changed with cosmic config set, see tolerances().
 export const TOLERANCE = { klaviyoOrders: 3, ga4Purchases: 15, attributedShareFlag: 60, freshnessDays: 2, minDifference: 3 };
 // Read on its own, not in tolerances(), so a store's tolerances read exactly as in 0.13.
@@ -213,18 +256,34 @@ export async function reconcile(db, t = tolerances(), ws = readWorkspace()) {
     const cost = await costCheck(db);
     if (cost)
         checks.push(cost);
+    const today = t.today ?? new Date().toISOString().slice(0, 10);
+    const prior = new Map();
+    for (const r of await db.query(`SELECT check_name, matched, held_since FROM meta_check_held`)) {
+        prior.set(String(r.check_name), { matched: r.matched === true, heldSince: r.held_since ? String(r.held_since).slice(0, 10) : null });
+    }
+    const states = new Map();
+    const annotated = checks.map((c) => {
+        const state = nextHeld(prior.get(c.name) ?? { matched: false, heldSince: null }, c.status, today);
+        states.set(c.name, state);
+        return c.status === 'fail' && state.heldSince ? { ...c, heldSince: state.heldSince } : c;
+    });
     const at = new Date().toISOString();
+    const names = annotated.map((c) => c.name);
     await db.transaction(async (tx) => {
         // A check this workspace no longer runs (the type or the reference changed) would otherwise
         // keep its old result and colour the trust line forever.
-        await tx.query(`DELETE FROM meta_reconcile_result WHERE NOT (check_name = ANY($1))`, [checks.map((c) => c.name)]);
-        for (const c of checks) {
+        await tx.query(`DELETE FROM meta_reconcile_result WHERE NOT (check_name = ANY($1))`, [names]);
+        await tx.query(`DELETE FROM meta_check_held WHERE NOT (check_name = ANY($1))`, [names]);
+        for (const c of annotated) {
             await tx.query(`INSERT INTO meta_reconcile_result VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (check_name) DO UPDATE SET status = EXCLUDED.status, expected = EXCLUDED.expected, actual = EXCLUDED.actual, diff_pct = EXCLUDED.diff_pct, detail = EXCLUDED.detail, checked_at = EXCLUDED.checked_at`, [c.name, c.status, c.expected, c.actual, c.diffPct, c.detail, at]);
+            const s = states.get(c.name) ?? { matched: false, heldSince: null };
+            await tx.query(`INSERT INTO meta_check_held (check_name, matched, held_since) VALUES ($1, $2, $3)
+         ON CONFLICT (check_name) DO UPDATE SET matched = EXCLUDED.matched, held_since = EXCLUDED.held_since`, [c.name, s.matched, s.heldSince]);
         }
     });
     // Every check skipped means nothing was checked: never call that passed. `checked` counts the checks that ran.
-    const checked = checks.filter((c) => c.status !== 'skipped').length;
-    return { passed: checked > 0 && !checks.some((c) => c.status === 'fail'), checked, checks };
+    const checked = annotated.filter((c) => c.status !== 'skipped').length;
+    return { passed: checked > 0 && !annotated.some((c) => c.status === 'fail'), checked, checks: annotated };
 }
 // Exit codes for `cosmic reconcile`: 0 passed, 1 a check failed, 3 nothing was checked (as `cosmic verdict` uses 3).
 export const RECONCILE_UNCHECKED_EXIT = 3;

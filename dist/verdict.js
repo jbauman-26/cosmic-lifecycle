@@ -151,12 +151,13 @@ async function coverage(db, source, connected, start, end, t, now) {
 const ref = (c) => ({ name: c.name, status: c.status, detail: c.detail, expected: c.expected, actual: c.actual });
 // The reason a failing count check gives a person, with its numbers: "14 orders missing: 787 against 801".
 function failReason(c) {
+    const since = c.heldSince ? ` held since ${c.heldSince}` : '';
     if (c.expected !== null && c.actual !== null && c.status === 'fail' && /orders|charges|deals|contacts|stripe_daily/.test(c.name)) {
         const gap = Math.abs(c.expected - c.actual);
         const what = c.name.startsWith('orders') || c.name === 'klaviyo_orders' ? 'orders' : c.name === 'stripe_daily_complete' ? 'charges' : (c.name.split('_')[0] ?? c.name);
-        return `${gap} ${gap === 1 ? what.replace(/s$/, '') : what} ${c.actual < c.expected ? 'missing' : 'extra'}: ${c.actual} against ${c.expected} (${c.name}).`;
+        return `${gap} ${gap === 1 ? what.replace(/s$/, '') : what} ${c.actual < c.expected ? 'missing' : 'extra'}: ${c.actual} against ${c.expected} (${c.name}).${since}`;
     }
-    return `${c.name} failed: ${c.detail}`;
+    return `${c.name} failed: ${c.detail}${since}`;
 }
 // 0.20.1: point-in-time KPIs, reported as of the last sync and never as a month figure. MRR is reportable as of a
 // sync when that sync read subscriptions, the subscription count it pulled balances (subscriptions_balance), it is

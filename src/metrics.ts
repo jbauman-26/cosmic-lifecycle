@@ -1,7 +1,7 @@
 import type { Db, Tx } from './db.js'
 import { CliError } from './errors.js'
 import { assertNoPersonal, assertReadOnlySql } from './query.js'
-import { trustLine } from './reconcile.js'
+import { heldDetail, storeOrderHeld, trustLine } from './reconcile.js'
 import { ATTRIBUTION_NOTE } from './reports.js'
 import { settingValue } from './config.js'
 import { readWorkspace, WORKSPACE_TYPES, type WorkspaceType } from './workspace.js'
@@ -344,6 +344,11 @@ async function runSavedMetric(db: Tx | Db, name: string, days: number, now: numb
   }
 }
 
+async function withStoreHeld<T extends { detail: string }>(db: Tx, needs: Source[], result: T): Promise<T> {
+  const held = await storeOrderHeld(db, needs)
+  return held ? { ...result, detail: heldDetail(result.detail, held) } : result
+}
+
 export async function runMetric(db: Tx | Db, name: string, days = defaultDays(), now = Date.now()) {
   if (!ALL_METRICS.some((x) => x.name === name)) return runSavedMetric(db, name, days, now)
   const m = findMetric(name)
@@ -358,22 +363,22 @@ export async function runMetric(db: Tx | Db, name: string, days = defaultDays(),
   const base = { metric: m.name, title: m.title, unit: m.unit, days, since, sql: m.sql, notes: m.notes ?? [], saved: false as const }
   if (m.margin && !missing.length) {
     const r = await computeMargin(db, since, days)
-    if (r.status !== 'ok') return { ...base, ...r, metric: m.name, value: null, numerator: null, denominator: null, missing: [] as Source[], trust: r.trust }
+    if (r.status !== 'ok') return withStoreHeld(db, m.needs, { ...base, ...r, metric: m.name, value: null, numerator: null, denominator: null, missing: [] as Source[], trust: r.trust })
     const t = r.total
     const value = m.margin === 'cm3_percent' ? (t.revenue > 0 ? Math.round((t.cm3 / t.revenue) * 1000000) / 10000 : null) : m.margin === 'coverage' ? r.coverage : t[m.margin]
     const parts = m.margin === 'cm3_percent' ? { numerator: t.cm3, denominator: t.revenue } : { numerator: null, denominator: null }
     // contribution_margin carries the whole answer the app reads; the others carry the total beside their value.
     // For contribution_margin, `missing` is the app's list of costs counted as zero, not sources.
     const extra = m.name === 'contribution_margin' ? { currency: r.currency, total: t, rows: r.rows, included: r.included, missing: r.missing as unknown as Source[], orders_without_cost: r.orders_without_cost } : { currency: r.currency, total: t, included: r.included, missing_costs: r.missing, missing: [] as Source[] }
-    return { ...base, notes: [...r.notes, ...r.missing.map((x) => `Counted as zero: ${x}.`)], value, ...parts, ...extra, trust: r.trust, status: value === null ? ('no_data' as const) : ('ok' as const), detail: value === null ? 'No value for this window.' : '' }
+    return withStoreHeld(db, m.needs, { ...base, notes: [...r.notes, ...r.missing.map((x) => `Counted as zero: ${x}.`)], value, ...parts, ...extra, trust: r.trust, status: value === null ? ('no_data' as const) : ('ok' as const), detail: value === null ? 'No value for this window.' : '' })
   }
   if (missing.length) {
-    return { ...base, value: null, numerator: null, denominator: null, missing, trust: await trustLine(db), status: 'no_data' as const, detail: `No ${missing.join(' or ')} data synced. Connect it, then cosmic sync.` }
+    return withStoreHeld(db, m.needs, { ...base, value: null, numerator: null, denominator: null, missing, trust: await trustLine(db), status: 'no_data' as const, detail: `No ${missing.join(' or ')} data synced. Connect it, then cosmic sync.` })
   }
 
   const row = (await db.query(m.sql, [since]))[0] ?? {}
   const value = num(row.value)
-  return {
+  return withStoreHeld(db, m.needs, {
     ...base,
     value: round(value, m.unit === 'count' ? 0 : 4),
     numerator: num(row.numerator),
@@ -382,7 +387,7 @@ export async function runMetric(db: Tx | Db, name: string, days = defaultDays(),
     trust: await trustLine(db),
     status: value === null ? ('no_data' as const) : ('ok' as const),
     detail: value === null ? 'The denominator is zero in this window.' : '',
-  }
+  })
 }
 
 export function formatValue(unit: Unit, v: number | null) {
