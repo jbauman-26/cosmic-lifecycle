@@ -55,7 +55,7 @@ FAIL Orders pulled against Shopify's own count: 787 against 801, off by 1.75%.
 Add the read-only MCP server to Claude Code:
 
 ```sh
-claude mcp add cosmic -- cosmic mcp
+claude mcp add lifecycle -- cosmic mcp
 ```
 
 Any other MCP client takes the same command: `cosmic mcp`. It starts before setup, so you can add it right after installing. `cosmic docs quickstart` (the same text as [llms.txt](llms.txt)) is the setup playbook your agent follows.
@@ -211,7 +211,7 @@ cosmic audit flows --html audit.html
 Add the read-only MCP server:
 
 ```sh
-claude mcp add cosmic -- cosmic mcp
+claude mcp add lifecycle -- cosmic mcp
 ```
 
 Install the skills once, then ask for a job by name:
