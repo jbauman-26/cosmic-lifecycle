@@ -1,0 +1,8 @@
+{
+  "data": {
+    "shop": { "name": "Northwind" },
+    "currentAppInstallation": {
+      "accessScopes": [{ "handle": "read_orders" }, { "handle": "read_all_orders" }]
+    }
+  }
+}

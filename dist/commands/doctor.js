@@ -5,6 +5,7 @@ import { getSecret, keepRotated } from '../secrets.js';
 import { openDb } from '../db.js';
 import { Klaviyo, reportsVerified } from '../sources/klaviyo.js';
 import { shopifyToken } from '../sources/shopify.js';
+import { shopifyOfflineTokenCheck } from '../shopify-offline-token.js';
 import { Stripe } from '../sources/stripe.js';
 import { MetaAds } from '../sources/meta.js';
 import { HubSpot } from '../sources/hubspot.js';
@@ -20,11 +21,13 @@ import { PinterestAds, pinterestAccessToken } from '../sources/pinterest-ads.js'
 import { CliError } from '../errors.js';
 import { clickhouseChecks } from '../clickhouse.js';
 import { settingValue } from '../config.js';
+const ranked = (c) => ({ ...c, status: c.status ?? (c.ok ? 'ok' : 'fail') });
 export async function doctor() {
     const checks = [];
     if (!existsSync(configPath())) {
         // ClickHouse reads work from the environment alone, so they are still checked here.
-        return { healthy: false, checks: [{ name: 'setup', ok: false, detail: 'Not set up.', next: 'cosmic init' }, ...(await clickhouseChecks(settingValue('reconcile.freshness_days')))] };
+        const checks = [{ name: 'setup', ok: false, detail: 'Not set up.', next: 'cosmic init' }, ...(await clickhouseChecks(settingValue('reconcile.freshness_days')))].map(ranked);
+        return { healthy: false, checks };
     }
     const config = readConfig();
     checks.push({ name: 'setup', ok: true, detail: `Database: ${config.database.kind}` });
@@ -72,6 +75,16 @@ export async function doctor() {
         catch {
             checks.push({ name: 'shopify', ok: false, detail: 'Token request failed.', next: 'Check the app is installed, then cosmic connect shopify' });
         }
+    }
+    if (store || config.shopify) {
+        const offline = await shopifyOfflineTokenCheck({
+            store: config.shopify?.store,
+            clientId: config.shopify?.clientId,
+            clientSecret: secret,
+            required: store || Boolean(config.shopify),
+        });
+        if (offline)
+            checks.push(offline);
     }
     // Stripe is optional, so it is only checked once connected.
     // Meta Ads is optional too.
@@ -254,5 +267,6 @@ export async function doctor() {
     finally {
         await db?.close();
     }
-    return { healthy: checks.every((c) => c.ok), checks };
+    const out = checks.map(ranked);
+    return { healthy: out.every((c) => c.ok), checks: out };
 }

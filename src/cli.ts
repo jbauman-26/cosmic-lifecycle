@@ -1926,7 +1926,11 @@ program.command('demo').description('See what each check does, on an example. No
 
 program.command('doctor').description('Check keys, connections and sync age').action(run(async () => {
   const r = await doctor()
-  emit(format(), r, () => r.checks.map((c) => `${c.ok ? 'OK ' : 'NO '} ${c.name}: ${c.detail}${c.next ? `\n    Next: ${c.next}` : ''}`).join('\n'))
+  emit(format(), r, () => r.checks.map((c) => {
+    const status = c.status ?? (c.ok ? 'ok' : 'fail')
+    const mark = status === 'ok' ? 'OK  ' : status === 'warn' ? 'WARN' : status === 'held' ? 'HOLD' : 'NO  '
+    return `${mark} ${c.name}: ${c.detail}${c.next ? `\n    Next: ${c.next}` : ''}`
+  }).join('\n'))
   if (!r.healthy) process.exitCode = 1
 }))
 
