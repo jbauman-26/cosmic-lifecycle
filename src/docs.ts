@@ -500,6 +500,10 @@ cosmic login [--url URL] [--no-browser] [--complete] [--token-env VAR]
 cosmic logout
 cosmic whoami
 cosmic cloud status
+cosmic collect draft --competitor SLUG_OR_DOMAIN [--brand test_brand] [--surfaces pages,ads]
+cosmic collect status ID
+cosmic collect approve ID --by NAME
+cosmic collect cancel ID [--reason TEXT]
 cosmic feedback MESSAGE [--open]
 cosmic deploy [--repo OWNER/NAME] [--yes] [--write DIR]
 cosmic jobs list|run
@@ -519,7 +523,7 @@ cosmic doctor
 cosmic warehouse show|connect|sync|schema|query|scrub [--confirm]|list|disconnect|add-api
 cosmic docs quickstart|setup|workspaces|agents|kits|commands|tools|cloud|warehouse|troubleshooting
 
-Add --format json to any command.`,
+Add --format json, or --json, to any command.`,
   cloud: `# Starstead Cloud
 
 Starstead Cloud is the hosted copy of a store: its connections, its warehouse and
