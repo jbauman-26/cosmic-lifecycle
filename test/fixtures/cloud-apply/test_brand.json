@@ -1,0 +1,22 @@
+{
+  "brand": "test_brand",
+  "displayName": "Northwind",
+  "tools": {
+    "northwind-retail-portal": {
+      "title": "Northwind retail portal",
+      "hasApi": false,
+      "targets": {
+        "campaign-spring-sale": {
+          "label": "Spring sale campaign",
+          "field": "daily_budget",
+          "value": "40.00"
+        },
+        "rule-free-shipping": {
+          "label": "Free shipping rule",
+          "field": "minimum_order",
+          "value": "50.00"
+        }
+      }
+    }
+  }
+}

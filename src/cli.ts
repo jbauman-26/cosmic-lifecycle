@@ -72,6 +72,7 @@ import { READINESS_LEGEND } from './warehouse-catalog.js'
 import { randomUUID } from 'node:crypto'
 import { NATIVE, chooseSources, disconnectNative, isNative, parseOnly } from './native.js'
 import { cloudNextSteps } from './cloud-start.js'
+import { APPLY_BRAND, APPLY_TOOL, applyStatusView, applyText, approveApply, cancelApply, draftApply, loadApplyJob } from './cloud-apply.js'
 import { CLOUD_TOKEN_ENV, CLOUD_URL_ENV, WAITLIST_URL, CloudClient, chosenCloudUrl, clean, cloudToken, cloudTokenSource, cloudUrl, isNotBuilt, loggedIn, normalizeCloudUrl, startDeviceLogin, tokenExpiry, verifiedCloudWorkspace, waitForDeviceLogin, type DeviceApproved, type RevokeOutcome } from './cloud.js'
 import { assertReadOnlySql } from './query.js'
 import { clickhouseColumns, clickhouseQuery, clickhouseRun, clickhouseTables, requireClickhouse } from './clickhouse.js'
@@ -90,6 +91,7 @@ const program = new Command(/(^|[\\/])lifecycle$/.test(process.argv[1] ?? '') ? 
   .description('Starstead CLI: your marketing data, ready for your AI agent. Connects your ads, analytics, payments, email and CRM tools to a database you own, checks the numbers against your source of truth, and puts a trust line on every one. Works with Claude Code, Cursor and Codex over MCP. For founders, marketers, creators, agencies and stores. Free, no account. Read-only. Nothing sends.')
   .version(VERSION)
   .option('--format <format>', 'text or json', 'text')
+  .option('--json', 'same as --format json')
   .option('--workspace <name>', 'use a named workspace, such as one per agency client. Same as LIFECYCLE_WORKSPACE')
   // Set before any command runs, so every path, setting and keychain entry is the workspace's own.
   .hook('preAction', (cmd) => {
@@ -122,7 +124,7 @@ const firstConnect = (type: WorkspaceType) => {
 const demoNext = (kind: string) => existsSync(configPath())
   ? ['Next, on your own numbers: cosmic verdict']
   : ['Now run it on your own numbers:', `  cosmic init --type ${kind}`, EASY_SETUP]
-const format = () => (program.opts().format === 'json' ? 'json' : 'text') as Format
+const format = () => (program.opts().format === 'json' || program.opts().json ? 'json' : 'text') as Format
 const run = (fn: (...a: any[]) => Promise<void>) => async (...a: any[]) => {
   try {
     await fn(...a)
@@ -302,6 +304,36 @@ cloud.command('fivetran').description('Show Fivetran sync history and the setup 
     'Manage connections: ' + client.url + clean(result.setup_path),
   ].join('\n'))
 }))
+const apply = program.command('apply').description('Draft, approve, and apply a change in a tool with no API, on the test_brand fixture only')
+apply.command('draft').description('Record a change and wait for approval. Nothing is applied yet')
+  .option('--brand <name>', 'fixture brand', APPLY_BRAND)
+  .option('--tool <name>', 'no-API tool name', APPLY_TOOL)
+  .requiredOption('--target <id>', 'campaign, rule, or page identifier')
+  .requiredOption('--action <text>', 'human-readable description of the change')
+  .requiredOption('--before <value>', 'current value the run must see')
+  .requiredOption('--after <value>', 'value to save after approval')
+  .action(run(async (opts) => {
+    const job = draftApply(opts)
+    emit(format(), applyStatusView(job), () => applyText(job))
+  }))
+apply.command('status').argument('<id>').description('Show an apply job, its approval, the before/after diff, and the recording').action(run(async (id: string) => {
+  const job = loadApplyJob(id)
+  emit(format(), applyStatusView(job), () => applyText(job))
+}))
+apply.command('approve').argument('<id>').description('Approve an awaiting job and run the fixture browser steps')
+  .requiredOption('--by <approver>', 'who approved this change')
+  .action(run(async (id: string, opts) => {
+    const job = approveApply(id, opts.by)
+    emit(format(), applyStatusView(job), () => applyText(job))
+    if (job.state === 'failed') process.exitCode = 1
+  }))
+apply.command('cancel').argument('<id>').description('Cancel a job that is still waiting for approval')
+  .option('--reason <text>', 'why the change was cancelled')
+  .action(run(async (id: string, opts) => {
+    const job = cancelApply(id, opts.reason)
+    emit(format(), applyStatusView(job), () => applyText(job))
+  }))
+
 cloud.command('status').description('Whether this machine is logged in to Starstead Cloud, which workspace, and what is connected there').action(run(async () => {
   const { url, source: urlSource } = cloudUrl()
   const tokenSource = cloudTokenSource()
@@ -1943,7 +1975,7 @@ program.command('docs').argument('[topic]', `one of: ${Object.keys(DOCS).join(',
 
 // FU-10: a group typed alone, such as cosmic cloud, shows its commands and exits 0. A mistyped one still fails.
 // sources is left out: cosmic sources runs sources list.
-for (const g of [cloud, workspaceCmd, connect, clickhouse, metrics, costs, report, segments, kits, skills, notes, jobs, configCmd, secretsCmd, tools, files, warehouse]) {
+for (const g of [cloud, apply, workspaceCmd, connect, clickhouse, metrics, costs, report, segments, kits, skills, notes, jobs, configCmd, secretsCmd, tools, files, warehouse]) {
   g.allowExcessArguments().action(run(async (_opts: unknown, cmd: Command) => {
     if (cmd.args.length) throw new CliError(`Unknown ${g.name()} command: ${cmd.args[0]}.`, `cosmic ${g.name()} --help`, 'bad_value')
     g.help()
