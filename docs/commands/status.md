@@ -29,7 +29,7 @@ From `cosmic status --help` on this branch. The command has no flags of its own 
 
 It writes nothing. A fresh home stayed empty after `status`.
 
-On a fresh home the first lines were `lifecycle 0.25.0` and `Not set up. Run cosmic init, or follow cosmic docs quickstart`. Setup showed 0 of 6 steps done.
+On a fresh home the first lines were `lifecycle 0.26.0` and `Not set up. Run cosmic init, or follow cosmic docs quickstart`. Setup showed 0 of 6 steps done.
 
 After `init --type shopify`, it showed `Database: local`, `Trust: Numbers not checked yet. Run cosmic reconcile.`, and 1 of 6 steps done.
 
