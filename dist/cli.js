@@ -71,6 +71,7 @@ import { randomUUID } from 'node:crypto';
 import { NATIVE, chooseSources, disconnectNative, isNative, parseOnly } from './native.js';
 import { cloudNextSteps } from './cloud-start.js';
 import { CLOUD_TOKEN_ENV, CLOUD_URL_ENV, WAITLIST_URL, CloudClient, chosenCloudUrl, clean, cloudToken, cloudTokenSource, cloudUrl, isNotBuilt, loggedIn, normalizeCloudUrl, startDeviceLogin, tokenExpiry, verifiedCloudWorkspace, waitForDeviceLogin } from './cloud.js';
+import { approvalCard, approvalText, assertShopperId, loadShopper, proposeShopper, shopperExit, statusText, stopShopper } from './shopper.js';
 import { assertReadOnlySql } from './query.js';
 import { clickhouseColumns, clickhouseQuery, clickhouseRun, clickhouseTables, requireClickhouse } from './clickhouse.js';
 import { readCosts, setCost, setProductCosts, writeCosts, costsPath, COST_KEYS } from './costs.js';
@@ -336,6 +337,40 @@ cloud.command('status').description('Whether this machine is logged in to Starst
         emit(format(), { loggedIn: true, reachable: false, url, urlSource, tokenSource, error: e.message, code: e.code, next: e.next }, () => `A token is saved, but Starstead Cloud could not be read: ${e.message}\nNext: ${e.next}`);
         process.exitCode = 1;
     }
+}));
+// Draft slice. The card is a Cloud page: this command cannot approve a run. The store is the token's store.
+const shopper = program.command('shopper').description('Draft: a shopper run for test_brand only. Approve or Cancel on the card. There is no flag that approves.');
+shopper.command('run').description('Ask Starstead Cloud to open one proposed shopper run. Draft, test_brand only.')
+    .option('--no-browser', 'print the approval address and do not open a browser')
+    .action(run(async (opts) => {
+    if (!loggedIn())
+        throw new CliError('Not signed in to Starstead Cloud.', 'cosmic login', 'not_logged_in');
+    const client = new CloudClient();
+    const proposed = await proposeShopper(client);
+    const card = approvalCard(proposed.id, proposed.approvalUrl);
+    // --no-browser, JSON, and a terminal with no one at it never open a browser. canOpenBrowser is not asked in those cases.
+    const open = opts.browser !== false && format() !== 'json' && Boolean(process.stdin.isTTY) && canOpenBrowser() && proposed.openable;
+    if (open)
+        openUrl(proposed.approvalUrl);
+    emit(format(), card, () => approvalText(card));
+}));
+shopper.command('status').argument('<id>', 'the run id Cloud returned').description('The checks, the trust line, and the recording address. Draft, test_brand only.')
+    .action(run(async (id) => {
+    if (!loggedIn())
+        throw new CliError('Not signed in to Starstead Cloud.', 'cosmic login', 'not_logged_in');
+    assertShopperId(id, cloudToken());
+    const view = await loadShopper(new CloudClient(), id);
+    emit(format(), view, () => statusText(view));
+    process.exitCode = shopperExit(view.status, view.trust.status);
+}));
+shopper.command('cancel').argument('<id>', 'the run id Cloud returned').description('Cancel a proposed shopper run. A second cancel changes nothing. Draft, test_brand only.')
+    .action(run(async (id) => {
+    if (!loggedIn())
+        throw new CliError('Not signed in to Starstead Cloud.', 'cosmic login', 'not_logged_in');
+    assertShopperId(id, cloudToken());
+    const stopped = await stopShopper(new CloudClient(), id);
+    emit(format(), stopped, () => stopped.message);
+    process.exitCode = 3;
 }));
 program.command('init').description('Set up the database and say what kind of business this workspace is')
     .option('--database-url-env <name>', 'use your own Postgres instead of the local database')
@@ -2032,7 +2067,7 @@ program.command('docs').argument('[topic]', `one of: ${Object.keys(DOCS).join(',
 }));
 // FU-10: a group typed alone, such as cosmic cloud, shows its commands and exits 0. A mistyped one still fails.
 // sources is left out: cosmic sources runs sources list.
-for (const g of [cloud, workspaceCmd, connect, clickhouse, metrics, costs, report, segments, kits, skills, notes, jobs, configCmd, secretsCmd, tools, files, warehouse]) {
+for (const g of [cloud, shopper, workspaceCmd, connect, clickhouse, metrics, costs, report, segments, kits, skills, notes, jobs, configCmd, secretsCmd, tools, files, warehouse]) {
     g.allowExcessArguments().action(run(async (_opts, cmd) => {
         if (cmd.args.length)
             throw new CliError(`Unknown ${g.name()} command: ${cmd.args[0]}.`, `cosmic ${g.name()} --help`, 'bad_value');
