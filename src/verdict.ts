@@ -105,6 +105,7 @@ const GUARDS: Record<string, string[]> = {
   subscriptions_balance: ['stripe'],
   attributed_share: ['klaviyo'],
   ad_claims: ['meta'],
+  ad_platform_purchases: ['shopify', 'meta'],
   cost_coverage: ['shopify'],
 }
 const touches = (check: string, source: string) => (VERIFIES[check] ?? GUARDS[check] ?? []).includes(source)

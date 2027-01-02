@@ -121,7 +121,7 @@ describe('the trust gate for each workspace type', () => {
       expect(b.checks.map((c) => c.name)).toEqual(a.map((c) => c.name))
       expect(b.checks.map((c) => c.name)).not.toContain('reference')
     // 0.17.1: every check skipped is unchecked, never passed.
-      expect((await trustLine(db)).line).toBe('Nothing checked yet: all 7 checks were skipped because their sources have not synced. Treat these numbers as unchecked.')
+      expect((await trustLine(db)).line).toBe('Nothing checked yet: all 8 checks were skipped because their sources have not synced. Treat these numbers as unchecked.')
     } finally {
       await db.close()
     }
@@ -552,7 +552,7 @@ describe('a SaaS workspace end to end, with no Shopify', () => {
     writeConfig({ database: { kind: 'local' } })
     const demo = await cli(['demo'])
     expect(demo.status).toBe(0)
-    expect(demo.json().broken.checks.map((c: { name: string }) => c.name)).toEqual(['orders_complete', 'orders_vs_cohorts', 'klaviyo_orders', 'ga4_purchases', 'attributed_share', 'flow_totals', 'freshness'])
+    expect(demo.json().broken.checks.map((c: { name: string }) => c.name)).toEqual(['orders_complete', 'orders_vs_cohorts', 'klaviyo_orders', 'ga4_purchases', 'attributed_share', 'flow_totals', 'ad_platform_purchases', 'freshness'])
     const list = await cli(['metrics', 'list'])
     expect(list.json().map((m: { name: string }) => m.name)).toEqual(METRICS.map((m) => m.name))
     expect(existsSync(join(home, 'config.json'))).toBe(true)

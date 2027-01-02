@@ -58,7 +58,7 @@ Add the read-only MCP server to Claude Code:
 claude mcp add cosmic -- cosmic mcp
 ```
 
-Any other MCP client takes the same command: `cosmic mcp`. It starts before setup, so you can add it right after installing. `cosmic docs quickstart` (the same text as [llms.txt](llms.txt)) is the setup playbook your agent follows.
+Any other MCP client takes the same command: `cosmic mcp`. It starts before setup, so you can add it right after installing. For one client at a time, run `cosmic --workspace NAME mcp --lock-workspace` or `cosmic mcp --workspace NAME`. A locked session stays on that workspace and refuses metric calls that would mix stores. `cosmic docs quickstart` (the same text as [llms.txt](llms.txt)) is the setup playbook your agent follows.
 
 ## Already run Fivetran or Airbyte? Bring your own pipeline
 
@@ -165,6 +165,7 @@ A workspace with no source of truth connected still works: its numbers carry a l
 | `ga4_purchases` | GA4 purchases against Shopify orders |
 | `attributed_share` | Flow revenue as a share of Shopify net revenue |
 | `flow_totals` | Daily flow rows against Klaviyo's own totals |
+| `ad_platform_purchases` | Meta purchases and Google Ads conversions against Shopify orders. A warning when an ad platform reports more purchases than Shopify, which can happen when the browser pixel and server conversions both fire |
 | `freshness` | How long ago each source synced |
 
 **Says which numbers can go in a client report.** `cosmic verdict --period 2026-10` reruns the checks, then lists each KPI for that month as reportable, with its value, or withheld, with the reason ("14 orders missing: 787 against 801") and what to do next. A month still running, a stale or partial sync, or a check that did not run holds the KPI back. Exit code 3 means something was held back.

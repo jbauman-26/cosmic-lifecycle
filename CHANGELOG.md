@@ -2,6 +2,13 @@
 
 Every release of Cosmic Lifecycle from 0.13.0 on. Earlier releases are described in their GitHub release notes.
 
+## Unreleased
+
+### Added
+
+- **Workspace-locked MCP sessions.** `cosmic mcp --lock-workspace` or `cosmic mcp --workspace NAME` keeps the session on one workspace. The `workspace` tool reports that name and `locked: true`. `metric` refuses `stores: all` and any other workspace, so one client's numbers cannot mix with another's. Unlocked `cosmic mcp` behaves as before.
+- **Ad-platform purchases against Shopify orders.** On a Shopify store, reconcile runs `ad_platform_purchases`. It compares Meta purchases and Google Ads conversions with Shopify orders over the window. A warning means an ad platform reported more purchases than Shopify, which can happen when the browser pixel and server conversions both fire. The check skips with a clear reason when Shopify or the ad platform is not connected, or has no purchase rows. MCP `reconcile` returns that status as `campaign_gate`.
+
 ## 0.26.0 (2026-12-28)
 
 A security fix for queries on your own Fivetran or Airbyte tables, a date on every number that is held back, and the new product name. If you connected tables with `cosmic connect pipeline`, update now.
