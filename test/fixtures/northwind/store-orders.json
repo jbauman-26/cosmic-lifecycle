@@ -1,0 +1,13 @@
+{
+  "brand": "test_brand",
+  "store": "Northwind",
+  "source": "klaviyo",
+  "orderDay": "2026-11-20",
+  "matchedOn": "2026-12-01",
+  "stoppedOn": "2026-12-03",
+  "stillHeldOn": "2026-12-04",
+  "matchedAgainOn": "2026-12-05",
+  "shopifyOrders": 100,
+  "sourceOrdersWhenMatched": 100,
+  "sourceOrdersWhenStopped": 70
+}

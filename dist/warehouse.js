@@ -348,6 +348,9 @@ async function duckColumns(slug, everything) {
     return r.columns;
 }
 export async function duckSchema(slug) {
+    // Nothing has been loaded, so there is no file to read and uv is not needed.
+    if (!existsSync(warehouseDuckPath()))
+        return [];
     return markColumns(await duckColumns(slug, false)).map(({ kind: _kind, ...c }) => c);
 }
 export async function duckQuery(sql, limit = 1000) {

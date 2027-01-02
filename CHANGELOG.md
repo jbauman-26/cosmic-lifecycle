@@ -9,6 +9,27 @@ Every release of Cosmic Lifecycle from 0.13.0 on. Earlier releases are described
 - **Workspace-locked MCP sessions.** `cosmic mcp --lock-workspace` or `cosmic mcp --workspace NAME` keeps the session on one workspace. The `workspace` tool reports that name and `locked: true`. `metric` refuses `stores: all` and any other workspace, so one client's numbers cannot mix with another's. Unlocked `cosmic mcp` behaves as before.
 - **Ad-platform purchases against Shopify orders.** On a Shopify store, reconcile runs `ad_platform_purchases`. It compares Meta purchases and Google Ads conversions with Shopify orders over the window. A warning means an ad platform reported more purchases than Shopify, which can happen when the browser pixel and server conversions both fire. The check skips with a clear reason when Shopify or the ad platform is not connected, or has no purchase rows. MCP `reconcile` returns that status as `campaign_gate`.
 
+## 0.26.0 (2026-12-28)
+
+A security fix for queries on your own Fivetran or Airbyte tables, a date on every number that is held back, and the new product name. If you connected tables with `cosmic connect pipeline`, update now.
+
+### Security
+
+- **Queries on pipeline tables refuse one more way to run database code.** `cosmic query` and the MCP server already refused a cast to a type defined in your own database, because a cast like that can run a function that reads other tables. The same cast written as `schema.type 'value'` was still allowed. It is refused now. Built-in types, such as `date '2026-01-01'`, still work.
+
+### Added
+
+- **Held numbers say since when.** When a source stops matching your store orders, the check keeps the day that started. `cosmic reconcile`, `cosmic verdict`, the metrics and the dashboard show it as `held since` and the date. The date clears when the source matches again.
+- **The `starstead` command.** It runs the same program. `cosmic` and `lifecycle` still work, and your settings stay in the same folder.
+- A help page for each of the 14 commands most people run first, in `docs/commands`.
+
+### Changed
+
+- **Cosmic AI is now Starstead AI.** Help text, messages and documentation use the new name.
+- `cosmic warehouse schema` says that nothing is loaded yet on a new setup. It used to stop with an error asking for uv.
+- `cosmic sync` says "nothing checked yet" when no check ran. It used to say the check passed.
+- The documentation gives the right number of tools in the warehouse catalog, and no longer lists `whoami` as an MCP tool.
+
 ## 0.25.0 (2026-12-02)
 
 Sign-in hardening. Cosmic Cloud sign-in tokens now end after a set time, and this release tells you when yours ends and warns you 14 days before. `cosmic logout` now cancels the token on Cosmic Cloud, not only on this machine. Each part also works against an older Cosmic Cloud that does not have the matching server change yet.
